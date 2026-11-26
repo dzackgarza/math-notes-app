@@ -4,9 +4,8 @@ Input traces and the results that Stylus Labs Write computes for them. The
 engine tests replay the same traces and compare their results with these.
 
 Write is the fork [dzackgarza/Write](https://github.com/dzackgarza/Write),
-branch `replay-harness`, based on upstream commit `401b65d`. The justfile
-variable `write_rev` pins the fork commit. `just write-fixtures` builds the
-fork and regenerates every case (see "Regenerating").
+branch `replay-harness`, based on upstream commit `401b65d`. `just write-fixtures`
+builds the head of that branch and regenerates every case (see "Regenerating").
 
 ## Cases
 
@@ -143,13 +142,17 @@ Command numbers: `ID_UNDO` = 100, `ID_REDO` = 101, `ID_SELALL` = 102,
 ## Regenerating
 
 `just write-fixtures` clones the fork to `$WRITE_DIR` (default
-`~/.cache/math-notes/Write`) when it is missing, requires it to be at
-`write_rev`, builds it, and then:
+`~/.cache/math-notes/Write`) when it is missing, moves it to the head of
+`replay-harness`, and builds it. The build initializes the submodules miniz,
+nanovgXC, pugixml, stb, ugui, ulib and usvg (SDL comes from the system:
+`USE_SYSTEM_SDL`), and unsets `EMSDK`, which would make the Makefile of Write
+build for wasm. Then the recipe:
 
 1. Runs Write's upstream test suite (`--test`) with `WRITE_RECORD_DIR` set.
    The suite must pass; each test is also written as a trace, which becomes
    `upstream-test<N>/trace.txt`. Upstream `test<N>_in.html` files become
-   `input.html`.
+   `input.html`. The suite leaves `*_out.html` and thumbnail PNGs next to the
+   references when thumbnails differ; the recipe moves them to the trash.
 2. Replays every case directory (`--replaytest` with `WRITE_REPLAY_DIR`),
    writing `expected.json` and `result-p<N>.svg`. For each `upstream-test<N>`,
    the replay also saves the document as `runAll` does and fails unless the

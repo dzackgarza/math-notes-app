@@ -1,5 +1,4 @@
 name: Web app
-# Called by engine.yml with the engine module it built (artifact engine-module).
 on:
   workflow_call:
 jobs:
@@ -18,13 +17,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install
         run: |
-          bun install --frozen-lockfile
+          bun update @dzackgarza/freetikz
           bunx playwright install --with-deps chromium
       - uses: extractions/setup-just@v4
       - name: Build Flutter host
         working-directory: .
         run: just _flutter-host
-      # The deployment: `just web-fetch` copies it to this machine's nginx.
       - uses: actions/upload-artifact@v7
         with:
           name: web-app
@@ -32,8 +30,6 @@ jobs:
           if-no-files-found: error
       - name: Vitest Browser Mode in Chromium
         run: bunx vitest run
-  # The Playwright workflows, in shards that each deploy the web app to their
-  # own nginx.
   workflows:
     needs: web
     runs-on: ubuntu-24.04
@@ -54,7 +50,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install
         run: |
-          bun install --frozen-lockfile
+          bun update @dzackgarza/freetikz
           bunx playwright install --with-deps chromium
       - name: Deploy to nginx
         run: |

@@ -16,6 +16,8 @@ iPad: SideStore source ◄── releases/latest/download/source.json
 | `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec. The `.xcodeproj` and `Sources/Info.plist` are generated in CI and not tracked. |
 | `Sources/` | Swift sources. |
 | `.github/workflows/ios.yml` | Builds an unsigned IPA, checks it, publishes release `v<run number>`. |
+| `.github/workflows/engine.yml` | "Engine (wasm32)": builds and tests the engine, then calls `web.yml` with the engine module (artifact `engine-module`). |
+| `.github/workflows/web.yml` | Builds the web app (artifact `web-app`, which `just web-fetch` deploys), then runs the Playwright workflows in shards; each shard deploys the web app to its own nginx. |
 | `sidestore-source.jq` | Template for `source.json` ([AltStore source format](https://faq.altstore.io/developers/make-a-source)). |
 | `docs/FEATURES.md` | Feature spec. |
 | `docs/ARCHITECTURE.md` | Engine and host architecture, dependencies, reference implementations. |

@@ -49,7 +49,6 @@ jobs:
             -DVCPKG_MANIFEST_FEATURES=tests \
             -DINK_BUILD_TESTS=ON
 
-      # A cache hit must restore every port and build none.
       - name: Check vcpkg built nothing on a cache hit
         if: steps.vcpkg-cache.outputs.cache-hit == 'true'
         run: |
@@ -76,11 +75,9 @@ jobs:
           xmllint --noout "$out"/*/pages/*.svg
           uvx --with universal-ink-library==2.1.1 python core/tests/inkml_check.py "$out"/*
 
-      - name: Check the wasm uses no threads
+      - name: Check the wasm uses no threads (Memory and target_features sections only; data segments hold strings such as shared_ptr)
         run: |
           for f in "$BUILD_DIR"/tests/ink_tests.wasm "$BUILD_DIR"/tests/webgl/webgl_check.wasm; do
-            # Only the Memory and target_features sections; data segments hold
-            # unrelated strings such as "shared_ptr".
             wasm-objdump -x -j Memory "$f" > sections.txt
             wasm-objdump -x -j target_features "$f" >> sections.txt || true
             cat sections.txt
@@ -104,14 +101,14 @@ jobs:
           bunx playwright install --with-deps chromium
           bunx playwright test -c playwright.config.mjs --project chromium
 
-      # Node 24 runs the .ts test files directly (type stripping).
-      - uses: actions/setup-node@v7
+      - name: Node 24, which runs the .ts test files with type stripping
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
       - name: Engine module and TypeScript wrapper
         run: |
-          (cd hosts/web && bun install --frozen-lockfile)
+          (cd hosts/web && bun update @dzackgarza/freetikz)
           PATH="$PWD/hosts/web/node_modules/.bin:$PATH" cmake --build "$BUILD_DIR" --target engine engine_test
           mkdir -p hosts/web/src/engine/wasm
           cp "$BUILD_DIR"/web/engine.* "$BUILD_DIR"/web/engine_test.* hosts/web/src/engine/wasm/

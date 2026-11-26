@@ -14,7 +14,7 @@
     "workbox-build": "7.4.1"
   },
   "dependencies": {
-    "@dzackgarza/freetikz": "github:dzackgarza/freetikz#9e5fb05c22dbc5637ff7cebf99f3dbee6f962b68",
+    "@dzackgarza/freetikz": "github:dzackgarza/freetikz",
     "idb-keyval": "^6.3.0",
     "mupdf": "1.28.0"
   }
