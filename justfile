@@ -19,6 +19,7 @@ _flutter-sdk:
     '{{flutter}}/bin/flutter' precache --web
 
 [doc("Build the Flutter web app against the engine and storage services.")]
+[private]
 web-build: engine-module
     mkdir -p hosts/web/src/engine/wasm
     cp {{build}}/web/engine.* {{build}}/web/engine_test.* hosts/web/src/engine/wasm/
@@ -37,6 +38,7 @@ _flutter-host: _flutter-sdk
     cd hosts/web && bun flutter-cache.mjs
 
 [doc("Install emsdk 4.0.7, vcpkg and the Playwright browsers where the recipes look for them (the setup steps of the engine workflow).")]
+[private]
 setup:
     [ -d {{emsdk}} ] || git clone -q https://github.com/emscripten-core/emsdk {{emsdk}}
     {{emsdk}}/emsdk install 4.0.7 && {{emsdk}}/emsdk activate 4.0.7
@@ -46,6 +48,7 @@ setup:
     cd hosts/web && bun update @dzackgarza/freetikz && bunx playwright install chromium chromium-headless-shell
 
 [doc("Build the engine for wasm32 (Swift builds only on the macOS CI runner). EMSDK names an activated emsdk 4.0.7, VCPKG_ROOT a vcpkg clone.")]
+[private]
 engine-wasm:
     @test -x {{emsdk}}/upstream/emscripten/em++ || { echo "No emsdk at {{emsdk}}: run just setup" >&2; exit 1; }
     cmake -S core -B {{build}} -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -54,17 +57,21 @@ engine-wasm:
       -DVCPKG_TARGET_TRIPLET=wasm32-emscripten -DVCPKG_MANIFEST_FEATURES=tests -DINK_BUILD_TESTS=ON
     cmake --build {{build}}
 
+[private]
 engine-test: engine-wasm
     cd {{build}} && ctest --output-on-failure
     qpdf --check {{build}}/tests/a4.pdf
     cd core/tests/webgl && bun install --frozen-lockfile && WEBGL_CHECK_DIR=$PWD/../../build/wasm/tests/webgl bunx playwright test -c playwright.config.mjs --project chromium
 
+[private]
 test-commit:
     uvx yamllint -s -d '{extends: relaxed, rules: {line-length: disable}}' project.yml .github/workflows/ios.yml .github/workflows/engine.yml .github/workflows/web.yml
 
+[private]
 test-push: test-commit
 
 [doc("Rewrite core/tests/fixtures/ink (traces and host outline goldens) on the Linux host.")]
+[private]
 ink-fixtures:
     cmake -S core/tools/ink-host -B core/build/ink-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE={{vcpkg}}/scripts/buildsystems/vcpkg.cmake
@@ -72,37 +79,45 @@ ink-fixtures:
     core/build/ink-host/ink_host_fixtures core/build/ink-host/_deps/google_ink-src core/tests/fixtures/ink
 
 [doc("Rewrite core/tests/fixtures/documents: the output of the engine for each notebook in tests/documents.")]
+[private]
 document-fixtures: engine-wasm
     node {{build}}/tests/write_documents.js tests/documents core/tests/fixtures/documents full custom-size
 
 [doc("Rewrite core/tests/fixtures/templates: the notebook of each built-in template.")]
+[private]
 template-fixtures: engine-wasm
     node {{build}}/tests/write_templates.js core/tests/fixtures/templates
 
 [doc("Rewrite core/tests/fixtures/render: the Chromium rendering of each listed page in core/tests/fixtures/documents and core/tests/fixtures/templates.")]
+[private]
 render-goldens:
     cd core/tests/webgl && bun install --frozen-lockfile && bun run render-goldens.mjs
 
 [doc("Zoom and input timings in Chromium on the GPU of this machine (not run in CI, which has no GPU).")]
+[private]
 frame-times: engine-wasm
     cd core/tests/webgl && bun install --frozen-lockfile && WEBGL_CHECK_DIR=$PWD/../../build/wasm/tests/webgl bunx playwright test frame.spec.mjs -c playwright.config.mjs --project chromium-gpu --reporter list
 
 [doc("The web engine module (core/build/wasm/web/engine.mjs, .wasm, .d.mts) and its Node test build; --emit-tsd runs the tsc that hosts/web installs.")]
+[private]
 engine-module: engine-wasm
     cd hosts/web && bun update @dzackgarza/freetikz
     PATH="$PWD/hosts/web/node_modules/.bin:$PATH" cmake --build {{build}} --target engine engine_test
 
 [doc("The TypeScript wrapper: type check against the --emit-tsd types of the module, then the Node tests.")]
+[private]
 web-engine-test: engine-module
     mkdir -p hosts/web/src/engine/wasm
     cp {{build}}/web/engine.* {{build}}/web/engine_test.* hosts/web/src/engine/wasm/
     cd hosts/web && bunx tsc -b && node --test src/engine/engine.test.ts
 
 [doc("Build the web app on this machine and copy it to /var/www/math-notes (served at http://localhost/math-notes/). CI is the usual builder: push, then `just web-fetch`.")]
+[private]
 web-deploy: web-build
     rsync -a --delete hosts/web/flutter/build/web/ /var/www/math-notes/
 
 [doc("Deploy the CI build of the checked-out commit: the engine module to hosts/web/src/engine/wasm, the web app to /var/www/math-notes. The artifacts exist once the step \"Build Flutter host\" of the Engine (wasm32) run has run (`gh run watch --interval 60 <run>`).")]
+[private]
 web-fetch:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -121,6 +136,7 @@ web-fetch:
     echo "Deployed run $run of $sha to http://localhost/math-notes/"
 
 [doc("Vitest Browser Mode in Chromium, then Playwright against the deployment.")]
+[private]
 web-test: web-deploy
     cd hosts/web && bunx vitest run
     cd hosts/web && bunx playwright test
@@ -128,6 +144,7 @@ web-test: web-deploy
 write_dir := env_var_or_default("WRITE_DIR", env_var("HOME") / ".cache/math-notes/Write")
 
 [doc("Build the head of the Write fork (dzackgarza/Write, branch replay-harness) and regenerate every case in tests/fixtures/write (see its README.md).")]
+[private]
 write-fixtures:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -158,5 +175,6 @@ write-fixtures:
     (cd "$W/syncscribble" && WRITE_REPLAY_DIR="$F" WRITE_REPLAY_TMP="$tmp/replay" run --replaytest)
 
 [doc("Each pencil stroke in an iPad log (idevicesyslog capture or CI app-test log), with every stroke that did not commit.")]
+[private]
 stroke-timeline capture:
     uv run --script scripts/stroke-timeline.py {{capture}}
