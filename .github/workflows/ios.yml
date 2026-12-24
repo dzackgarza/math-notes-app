@@ -217,7 +217,7 @@ jobs:
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
         run: |
           xcrun xcresulttool get build-results --path build/AppTests.xcresult
-          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult
+          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult | tee build/summary.json
           # The simulator writes the host app's crash reports here: print each
           # exception and the crashed thread's frames.
           for report in ~/Library/Logs/DiagnosticReports/MathNotes*.ips; do
@@ -228,6 +228,7 @@ jobs:
                 "\($r.usedImages[.imageIndex].name) \(.symbol // "?") +\(.symbolLocation // .imageOffset)"]}'
           done
           # When the app itself never built, its own build says why.
+          if jq -e '.totalTestCount > 0' build/summary.json; then exit 0; fi
           xcodebuild -project MathNotes.xcodeproj -scheme MathNotes -showBuildSettings \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             | grep -E '^ +(TARGET_NAME|PRODUCT_NAME|TEST_HOST|BUILT_PRODUCTS_DIR|SUPPORTED_PLATFORMS|SDKROOT) ='

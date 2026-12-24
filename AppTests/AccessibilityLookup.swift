@@ -8,18 +8,21 @@ import XCTest
 @MainActor
 extension XCTestCase {
   // The center, in screen coordinates, of the element with this label once it
-  // exists (and, when asked, is enabled) and has stopped moving: a menu item
-  // read while the menu opens is tapped where another item lands (the Pages
-  // menu's Layers opened Pages and bookmarks, run 38025460526). Fails listing
-  // every label it saw.
-  func center(ofAccessibilityElement label: String, enabled: Bool = false, in window: UIWindow) throws -> CGPoint {
+  // exists (and, when asked, is enabled or selected) and has stopped moving: a
+  // menu item read while the menu opens is tapped where another item lands (the
+  // Pages menu's Layers opened Pages and bookmarks, run 38025460526). Fails
+  // listing every label it saw.
+  func center(
+    ofAccessibilityElement label: String, enabled: Bool = false, selected: Bool = false, in window: UIWindow
+  ) throws -> CGPoint {
     var labels: [String] = []
     var previous: CGRect?
     let found = XCTNSPredicateExpectation(
       predicate: NSPredicate { _, _ in
         labels = []
         guard let element = findAccessibilityElement(label, in: window, labels: &labels),
-          !enabled || !element.accessibilityTraits.contains(.notEnabled)
+          !enabled || !element.accessibilityTraits.contains(.notEnabled),
+          !selected || element.accessibilityTraits.contains(.selected)
         else { return false }
         let frame = element.accessibilityFrame
         defer { previous = frame }
@@ -31,7 +34,9 @@ extension XCTestCase {
     let element = try XCTUnwrap(
       findAccessibilityElement(label, in: window, labels: &labels),
       "no accessibility element \"\(label)\" (\(result)); labels found: \(labels)")
-    XCTAssertEqual(result, XCTWaiter.Result.completed, "\"\(label)\" never became \(enabled ? "enabled" : "present")")
+    XCTAssertEqual(
+      result, XCTWaiter.Result.completed,
+      "\"\(label)\" never became \(selected ? "selected" : enabled ? "enabled" : "present")")
     let frame = element.accessibilityFrame
     return CGPoint(x: frame.midX, y: frame.midY)
   }

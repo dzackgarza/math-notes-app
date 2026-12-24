@@ -52,6 +52,11 @@
 - **google/ink's modeled outline does not reach the input peaks.** The sliding-window modeler smooths the centerline, so a wave's outline box sat up to 1 Write unit inside the box of its samples padded by half the width. Write's selection bounds are the padded centerline (`SvgPainter::_bounds`); with the outline box, the selection rectangle's center moved by 0.3 units and a rotation drag differed by 0.2°. Selection bounds use the samples.
 - **A comma in a Catch2 test name splits the command-line filter:** `ink_tests.js "Resize, select all"` matched nothing and reported "No tests ran". Keep commas out of test names.
 
+## iPad app tests
+
+- **A Pencil stroke sent straight after the tap that closes a sheet is lost.** The canvas stays in the window under the sheet, and UIKit delivers no touches until the dismissal ends, about a second later on a loaded runner: the log shows no stylus touch at all, and the wait for the saved stroke runs out. Wait until `presentedViewController` is nil and `hitTest` at the canvas gives the canvas.
+- **One read of `OSLogStore` blocks the main thread for 5 to 15 s on a runner.** A wait whose predicate reads the store times out although the entry is there. Wait for a visible effect, such as the tool's selected trait, then read the store once.
+
 ## Web host
 
 - **`FileSystemDirectoryHandle.move` is missing in Playwright's Chromium** (`knots.move is not a function`), even on the origin-private file system, and Chrome's local file system moves no directories. A test that moved a directory with it passed nowhere; the library renames and moves a directory by copying it and removing the original, and tests simulate `mv` the same way.

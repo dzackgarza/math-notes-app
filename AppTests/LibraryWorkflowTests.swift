@@ -116,13 +116,13 @@ final class LibraryWorkflowTests: XCTestCase {
     for corner in corners.dropFirst() { try events.stylusMove(to: corner, duration: 0.15) }
     try events.stylusUp()
     try events.fingerTap(at: try self.center(ofAccessibilityElement: "Pen", in: window))
-    // The tap's view update has run once the canvas has the pen again.
-    let messages = { try store.getEntries(at: start).compactMap { $0 as? OSLogEntryLog }.map(\.composedMessage) }
-    let pen = expectation(
-      for: NSPredicate { _, _ in try! messages().contains("tool pen eraser=stroke") }, evaluatedWith: nil)
-    wait(for: [pen], timeout: 10)
-
-    let logged = try messages()
+    // The tap's view update has run once the rail shows the pen selected. The
+    // log is read once, after that: one read of the store blocks the main
+    // thread for 5 to 15 s on a runner, longer than a wait that polls it (run
+    // 51561115740).
+    _ = try self.center(ofAccessibilityElement: "Pen", selected: true, in: window)
+    let logged = try store.getEntries(at: start).compactMap { $0 as? OSLogEntryLog }.map(\.composedMessage)
+    XCTAssertTrue(logged.contains("tool pen eraser=stroke"), "the canvas did not get the pen back")
     XCTAssertTrue(logged.contains("tool lasso eraser=stroke"), "the log store does not hold the app's own entries")
     XCTAssertEqual(
       logged.filter { $0.contains("Modifying state during view update") || $0.contains("during the editor's view update") },
@@ -164,12 +164,18 @@ final class LibraryWorkflowTests: XCTestCase {
     try events.fingerTap(at: try center(ofAccessibilityElement: "Hide \(hidden.name)", in: window))
     try events.fingerTap(at: try center(ofAccessibilityElement: "Done", in: window))
 
-    let opened = expectation(
-      for: NSPredicate { _, _ in self.firstSubview(of: InkCanvasView.self, in: window)?.window != nil },
-      evaluatedWith: nil)
-    wait(for: [opened], timeout: 10)
+    // The canvas is in the window under the sheet all along, and UIKit drops
+    // touches until the sheet is gone: on a loaded runner the whole stroke fell
+    // into that second (run 51546446193).
     let canvas = try XCTUnwrap(firstSubview(of: InkCanvasView.self, in: window))
-    let center = canvas.convert(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), to: nil)
+    let middle = { canvas.convert(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY), to: nil) }
+    let uncovered = expectation(
+      for: NSPredicate { _, _ in
+        window.rootViewController?.presentedViewController == nil && window.hitTest(middle(), with: nil) === canvas
+      },
+      evaluatedWith: nil)
+    wait(for: [uncovered], timeout: 10)
+    let center = middle()
     try events.stylusDown(at: CGPoint(x: center.x - 120, y: center.y), azimuth: 0.8, altitude: 0.9, pressure: 0.5)
     try events.stylusMove(to: CGPoint(x: center.x + 120, y: center.y), duration: 0.4)
     try events.stylusUp()
