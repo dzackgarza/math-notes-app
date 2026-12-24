@@ -194,40 +194,61 @@ jobs:
         name: Generate Xcode project
         run: xcodegen generate
 
-      # A cold start keeps the machine busy for minutes: started before the caches
-      # were restored, it made their steps take almost four minutes instead of 4 s. From here it
-      # overlaps the build.
+      # A simulator's first start keeps the machine busy for minutes: a build beside
+      # it took five minutes instead of one, and the figure editor then missed its
+      # 20 s start limit. So everything is built before the simulator starts.
+      - name: Build the app and its tests
+        id: app-build
+        run: |
+          xcodebuild build-for-testing \
+            -project MathNotes.xcodeproj \
+            -scheme MathNotes \
+            -destination "generic/platform=iOS Simulator" \
+            -resultBundlePath build/AppBuild.xcresult \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO
+
+      # After its first start the simulator renders the system's widgets, runs
+      # Shortcuts, looks for a push server and analyses photos and text. No test
+      # uses these services, so they are stopped.
       - &simulator
         name: Boot an iPad Simulator
         id: simulator
         run: |
           udid=$(xcrun simctl list devices available -j \
             | jq -r '[.devices[][] | select(.name | startswith("iPad"))][0].udid')
-          xcrun simctl boot "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$udid"
+          for service in apsd chronod siriactionsd suggestd intelligenceflowd \
+              mediaanalysisd photoanalysisd spotlightknowledged textunderstandingd \
+              amsengagementd icloudmailagent; do
+            xcrun simctl spawn "$udid" launchctl bootout "system/com.apple.$service" \
+              || echo "$service was not running"
+          done
+          xcrun simctl bootstatus "$udid"
 
       - name: Test the app's engine link on the iPad Simulator
         id: app-tests
         run: |
-          set -o pipefail
           tests=()
           for name in $DAILY_TESTS; do
             tests+=("${{ matrix.part == 'daily' && '-only-testing' || '-skip-testing' }}:MathNotesTests/$name")
           done
-          xcodebuild test "${tests[@]}" \
+          xcodebuild test-without-building "${tests[@]}" \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
-            -resultBundlePath build/AppTests.xcresult \
-            CODE_SIGNING_ALLOWED=NO
+            -resultBundlePath build/AppTests.xcresult
 
       # xcodebuild puts some failures, such as a package or scheme problem
       # that stops the build being planned, only in the result bundle.
+      - name: Report the app's failed build
+        if: ${{ failure() && steps.app-build.conclusion == 'failure' }}
+        run: xcrun xcresulttool get build-results --path build/AppBuild.xcresult
+
       - name: Report the app-test result bundle
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
         run: |
-          xcrun xcresulttool get build-results --path build/AppTests.xcresult
-          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult | tee build/summary.json
+          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult
           # The simulator writes the host app's crash reports here: print each
           # exception and the crashed thread's frames.
           for report in ~/Library/Logs/DiagnosticReports/MathNotes*.ips; do
@@ -237,14 +258,6 @@ jobs:
               frames: [$r.threads[$r.faultingThread].frames[0:40][] |
                 "\($r.usedImages[.imageIndex].name) \(.symbol // "?") +\(.symbolLocation // .imageOffset)"]}'
           done
-          # When the app itself never built, its own build says why.
-          if jq -e '.totalTestCount > 0' build/summary.json; then exit 0; fi
-          xcodebuild -project MathNotes.xcodeproj -scheme MathNotes -showBuildSettings \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
-            | grep -E '^ +(TARGET_NAME|PRODUCT_NAME|TEST_HOST|BUILT_PRODUCTS_DIR|SUPPORTED_PLATFORMS|SDKROOT) ='
-          xcodebuild build -project MathNotes.xcodeproj -scheme MathNotes \
-            -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tail -120
 
       - uses: actions/upload-artifact@v7
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
