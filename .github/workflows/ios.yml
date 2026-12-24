@@ -75,17 +75,9 @@ jobs:
       - &checkout
         uses: actions/checkout@v7
 
-      # Booting now overlaps the simulator's cold start with the build.
-      - &simulator
-        name: Boot an iPad Simulator and install tools
-        id: simulator
-        run: |
-          .github/scripts/install-ios-tools.sh &
-          udid=$(xcrun simctl list devices available -j \
-            | jq -r '[.devices[][] | select(.name | startswith("iPad"))][0].udid')
-          xcrun simctl boot "$udid"
-          echo "udid=$udid" >> "$GITHUB_OUTPUT"
-          wait $!
+      - &tools
+        name: Install tools
+        run: .github/scripts/install-ios-tools.sh
 
       - &xcode-version
         name: Read the Xcode version
@@ -202,6 +194,18 @@ jobs:
         name: Generate Xcode project
         run: xcodegen generate
 
+      # A cold start keeps the machine busy for minutes: started before the caches
+      # were restored, it made their steps take almost four minutes instead of 4 s. From here it
+      # overlaps the build.
+      - &simulator
+        name: Boot an iPad Simulator
+        id: simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices[][] | select(.name | startswith("iPad"))][0].udid')
+          xcrun simctl boot "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
       - name: Test the app's engine link on the iPad Simulator
         id: app-tests
         run: |
@@ -258,11 +262,12 @@ jobs:
       TARGET: simulator
     steps:
       - *checkout
-      - *simulator
+      - *tools
       - *restore-ccache
       - *restore-vcpkg
       - *get-skia
       - *vcpkg-setup
+      - *simulator
 
       - name: Run the engine Catch2 tests in the iPad Simulator
         run: core/scripts/test-ios-simulator.sh "$SKIA_DIR" "$VCPKG_ROOT" "${{ steps.simulator.outputs.udid }}"
@@ -278,8 +283,7 @@ jobs:
       TARGET: device
     steps:
       - *checkout
-      - name: Install tools
-        run: .github/scripts/install-ios-tools.sh
+      - *tools
       - *xcode-version
       - *restore-engine
       - *restore-ccache
