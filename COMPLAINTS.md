@@ -328,7 +328,7 @@ I compared the [deployed library](/tmp/math-notes-library.png), [editor](/tmp/ma
 | 5 | **The editor top bar has weak hierarchy.** The untitled page gets most of the space, while page navigation, add page, and document actions compete in a small right-hand cluster. | Give navigation a stable left edge and distinguish frequent page actions from document settings and sharing. |
 | 6 | **Share and export still read as separate technical commands.** | Use one Share flow: choose content and format, then choose a destination such as download or print. |
 
-The [Goodnotes pen popup](</home/dzack/math-notes-ui-reference/goodnotes/pen-popup.png>) also shows a caution: it is rich, but crowded. The [Noteful layer panel](</home/dzack/math-notes-ui-reference/noteful/layers.png>) is a stronger reference for grouping and placing controls beside the item they affect. These are findings from the inspected screens and an empty Math Notes document; they do not yet cover every populated state or interaction.
+The [Goodnotes pen popup](<docs/ui-reference/goodnotes/pen-popup.png>) also shows a caution: it is rich, but crowded. The [Noteful layer panel](<docs/ui-reference/noteful/layers.png>) is a stronger reference for grouping and placing controls beside the item they affect. These are findings from the inspected screens and an empty Math Notes document; they do not yet cover every populated state or interaction.
 
 # Interaction and behavior complaints
 
