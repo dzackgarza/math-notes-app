@@ -22,7 +22,7 @@ env:
 
 jobs:
   # The web app needs only the engine module, so its jobs start from this one
-  # while `wasm` builds and runs the engine's tests.
+  # while `tests` builds and runs the engine's tests.
   module:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -49,8 +49,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
-          restore-keys: ccache-wasm-${{ env.EMSDK_VERSION }}-
+          key: ccache-wasm-module-${{ env.EMSDK_VERSION }}-${{ github.sha }}
+          restore-keys: ccache-wasm-module-${{ env.EMSDK_VERSION }}-
 
       - name: Set up vcpkg
         run: |
@@ -104,7 +104,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
+          key: ccache-wasm-module-${{ env.EMSDK_VERSION }}-${{ github.sha }}
 
       - uses: actions/upload-artifact@v7
         with:
@@ -112,10 +112,9 @@ jobs:
           path: ${{ env.BUILD_DIR }}/web/
           if-no-files-found: error
 
-  # ios.yml publishes only when the check named `wasm` succeeds. It needs
-  # `module`, so its success covers the wrapper tests too.
-  wasm:
-    needs: module
+  # Beside `module`, not after it: with an empty compiler cache each of the two
+  # builds takes minutes.
+  tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -141,8 +140,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
-          restore-keys: ccache-wasm-${{ env.EMSDK_VERSION }}-
+          key: ccache-wasm-tests-${{ env.EMSDK_VERSION }}-${{ github.sha }}
+          restore-keys: ccache-wasm-tests-${{ env.EMSDK_VERSION }}-
 
       - name: Set up vcpkg
         run: |
@@ -181,7 +180,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-tests
+          key: ccache-wasm-tests-${{ env.EMSDK_VERSION }}-${{ github.sha }}
 
       - name: Test under Node
         working-directory: ${{ env.BUILD_DIR }}
@@ -225,6 +224,15 @@ jobs:
           bun install --frozen-lockfile
           bunx playwright install --with-deps chromium
           bunx playwright test -c playwright.config.mjs --project chromium
+
+  # ios.yml publishes only when the check named `wasm` succeeds, which covers
+  # the wrapper tests in `module` and the engine's own tests.
+  wasm:
+    needs: [module, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "The engine's module, wrapper and tests succeeded."
 
   # The Flutter build reads nothing from the engine module.
   flutter:

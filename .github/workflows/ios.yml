@@ -313,7 +313,7 @@ jobs:
             state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SOURCE_SHA/check-runs?check_name=wasm&filter=all" --jq '
               [.check_runs[] | select(.app.slug == "github-actions")] as $runs
               | if any($runs[]; .conclusion == "success") then "success"
-                elif any($runs[]; .status != "completed") then "pending"
+                elif $runs == [] or any($runs[]; .status != "completed") then "pending"
                 else "failure" end')
             echo "Engine (wasm32) for $SOURCE_SHA: $state"
             case $state in
