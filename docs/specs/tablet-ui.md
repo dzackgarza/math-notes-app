@@ -223,3 +223,15 @@ The mockups add the following to FORMAT.md and FEATURES.md:
 4. **Tabs** of open notes in the editor.
 5. The Library search field filters by title. **Recent** sorts notes by
    modification time. **Pinned** filters by the saved pin flag.
+
+## Phone mockups
+
+The phone layouts of the same four screens.
+
+![Phone library](ui/phone-library.png)
+
+![Phone new notebook](ui/phone-new-notebook.png)
+
+![Phone new note](ui/phone-new-note.png)
+
+![Phone editor](ui/phone-editor.png)
