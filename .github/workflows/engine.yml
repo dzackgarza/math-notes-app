@@ -14,6 +14,8 @@ env:
   # https://emscripten.org/docs/compiling/Building-Projects.html#using-a-compiler-wrapper
   EM_COMPILER_WRAPPER: ccache
   CCACHE_DIR: ${{ github.workspace }}/.ci/ccache
+  # The SDK is cached inside the workspace: without `actions-cache-folder` it is
+  # unpacked under a random name each time, and no cached object matches.
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_COMPILERCHECK: content
   CCACHE_MAXSIZE: 500M
@@ -34,6 +36,7 @@ jobs:
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: .ci/emsdk
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
@@ -125,6 +128,7 @@ jobs:
       - uses: emscripten-core/setup-emsdk@v16
         with:
           version: ${{ env.EMSDK_VERSION }}
+          actions-cache-folder: .ci/emsdk
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
