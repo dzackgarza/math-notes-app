@@ -107,6 +107,18 @@ jobs:
           key: vcpkg-ios-${{ github.job }}-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
           restore-keys: vcpkg-ios-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
 
+      - &seed
+        name: Restore the Skia cache of main
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.SKIA_DIR }}/include
+            ${{ env.SKIA_DIR }}/modules
+            ${{ env.SKIA_DIR }}/src
+            ${{ env.SKIA_DIR }}/out/device/*.a
+            ${{ env.SKIA_DIR }}/out/simulator/*.a
+          key: skia-ios-${{ hashFiles('core/scripts/build-skia-ios.sh') }}
+
       - &get-skia
         name: Get Skia for iOS
         if: steps.engine-cache.outputs.cache-hit != 'true'
@@ -251,6 +263,7 @@ jobs:
       - *simulator
       - *restore-ccache
       - *restore-vcpkg
+      - *seed
       - *get-skia
       - *vcpkg-setup
 
@@ -274,6 +287,7 @@ jobs:
       - *restore-engine
       - *restore-ccache
       - *restore-vcpkg
+      - *seed
       - *get-skia
       - *vcpkg-setup
       - *build-engine
