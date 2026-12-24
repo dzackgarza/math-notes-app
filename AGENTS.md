@@ -9,10 +9,10 @@
 
 # AGENTS.md
 
-Use the [shared math container](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
-(`ghcr.io/dzackgarza/sage:develop`) for Lean/elan, Sage with mypy, GAP,
-Julia/Oscar, Macaulay2, and Singular. The guide covers image pull/run commands,
-CI use, and the host launchers.
+The work of this repository needs no container: it runs no TeX, pandoc, Lean or computer
+algebra system. For a task that does, the [image guide](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
+names the image to use; the Sage image is the largest, and its download delays the first
+check of each run by minutes.
 
 Read README.md (pipeline, layout) and TRAPS.md (known failures) first.
 
