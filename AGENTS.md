@@ -19,7 +19,9 @@ Read README.md (pipeline, layout) and TRAPS.md (known failures) first.
 Builds run in CI, not on this machine: commit, push, `gh run watch --interval 60` the
 "Engine (wasm32)" run, then `just web-fetch` deploys its build to
 `http://localhost/math-notes/` for the Playwright workflows. Run targeted
-workflows against that deployment; CI runs the whole suite.
+workflows against that deployment. A push runs the workflows tagged `@push` in CI;
+the whole suite runs daily, so a new workflow needs the tag only when no tagged one
+shows what it shows.
 
 ## Product boundary: handwritten drafts
 

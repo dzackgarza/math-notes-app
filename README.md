@@ -17,9 +17,9 @@ iPad: SideStore source ◄── releases/latest/download/source.json
 | --- | --- |
 | `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) spec. The `.xcodeproj` and `Sources/Info.plist` are generated in CI and not tracked. |
 | `Sources/` | Swift sources. |
-| `.github/workflows/ios.yml` | Builds an unsigned IPA, checks it, publishes release `v<run number>`. |
+| `.github/workflows/ios.yml` | On a push to `main`: runs the app tests, builds an unsigned IPA, checks it, publishes release `v<run number>`. Daily: every app test and the engine's Catch2 tests in the iPad Simulator. |
 | `.github/workflows/engine.yml` | "Engine (wasm32)": `module` builds the engine module (artifact `engine-module`) and `flutter` the Flutter app beside it; `wasm` then builds and runs the engine's tests while `web.yml` runs. Both engine jobs share the vcpkg and compiler caches. |
-| `.github/workflows/web.yml` | Joins the engine module and the Flutter app into the web app (artifact `web-app`, which `just web-fetch` deploys), then runs the Playwright workflows in shards; each shard deploys the web app to its own nginx. |
+| `.github/workflows/web.yml` | Joins the engine module and the Flutter app into the web app (artifact `web-app`, which `just web-fetch` deploys), then runs the Playwright workflows, on a push only those tagged `@push`, in the daily run all of them in shards; each job deploys the web app to its own nginx. |
 | `sidestore-source.jq` | Template for `source.json` ([AltStore source format](https://faq.altstore.io/developers/make-a-source)). |
 | `docs/FEATURES.md` | Feature spec. |
 | `docs/ARCHITECTURE.md` | Engine and host architecture, dependencies, reference implementations. |
@@ -44,7 +44,7 @@ restart. A new deployment activates at once; a reload shows it.
 
 Push changes to a working branch first. Every branch revision runs "Engine (wasm32)"; `main` requires its `wasm` check to pass before accepting that revision, including administrator pushes. Local push checks only lint YAML; compilation and engine tests run in CI.
 
-The iPad workflow runs beside "Engine (wasm32)": the app tests, the engine's Catch2 tests and the IPA archive are three macOS jobs side by side. Skia comes ready-built from this repository's `skia-ios-…` release; a change to `core/scripts/build-skia-ios.sh` builds it again, once, which takes over 20 minutes. Only runs on `main` publish: the `publish` job waits for the three jobs and for the revision's `wasm` check, sets version `0.1.<run number>`, build `<run number>`, and rejects a revision that has been superseded on `main`. `gh workflow run ios.yml --ref <branch>` tests a branch without publishing.
+The iPad workflow runs beside "Engine (wasm32)": the app tests and the IPA archive are two macOS jobs side by side. A daily run adds the six longest app tests and the engine's Catch2 tests in the simulator; on a push the same Catch2 tests run in WebAssembly. Skia comes ready-built from this repository's `skia-ios-…` release; a change to `core/scripts/build-skia-ios.sh` builds it again, once, which takes over 20 minutes. Only runs on `main` publish: the `publish` job waits for the other jobs and for the revision's `wasm` check, sets version `0.1.<run number>`, build `<run number>`, and rejects a revision that has been superseded on `main`. `gh workflow run ios.yml --ref <branch>` tests a branch, daily tests included, without publishing; `gh workflow run engine.yml --ref <branch>` runs every Playwright workflow on it.
 
 On the iPad, open SideStore; the update shows in My Apps. Tap Update (SideStore does not auto-install source updates).
 

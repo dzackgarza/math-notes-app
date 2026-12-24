@@ -1,13 +1,20 @@
 name: Build iPad IPA
 
+# A push runs the app tests that are short or that prove the way from the pencil
+# to the saved file, builds the archive and publishes it. The daily run takes
+# every app test and the engine's Catch2 tests in the simulator, and publishes
+# nothing. A run started by hand does both.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '53 20 * * *'
   push:
     branches: [main]
     paths:
       - Sources/**
       - AppTests/**
       - core/**
+      - '!core/tests/**'
       - hosts/web/build-tikz.mjs
       - hosts/web/ipad-figure-generator.js
       - hosts/web/tikz-embed.html
@@ -25,7 +32,7 @@ permissions:
 # One release run at a time; a newer push to main cancels the run it
 # supersedes, so the newest commit is the one built, tested and published.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'release' || github.ref }}
+  group: ${{ github.event_name == 'schedule' && 'daily' || github.ref == 'refs/heads/main' && 'release' || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -43,12 +50,12 @@ env:
   CCACHE_BASEDIR: ${{ github.workspace }}
   CCACHE_MAXSIZE: 2G
 
-# Three macOS jobs side by side, each with its own part of the engine; `publish`
-# needs all of them.
 jobs:
-  # The tests that drive the whole app take over half of the test time, so they
-  # run on a runner of their own. The other part runs every class not named
-  # here, new ones included.
+  # On a push one job skips the six tests in DAILY_TESTS, which take over half of
+  # the test time. testPencilStrokesAndStrokeEraseReachTheSavedPage and
+  # testBundledFigureEditorStartsAndAnnouncesInit still drive the editor and the
+  # figure editor there. The daily run gives the six a job of their own. A new
+  # test runs on a push until it is named here.
   app-tests:
     name: app-tests (${{ matrix.part }})
     runs-on: macos-26
@@ -56,11 +63,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {part: workflows, option: -only-testing}
-          - {part: rest, option: -skip-testing}
+        part: ${{ fromJSON(github.event_name == 'push' && '["push"]' || '["push","daily"]') }}
     env:
-      WORKFLOW_TESTS: LibraryWorkflowTests PencilStrokeWorkflowTests FigureEditorSheetWorkflowTests
+      DAILY_TESTS: >-
+        LibraryWorkflowTests
+        FigureEditorSheetWorkflowTests
+        PencilStrokeWorkflowTests/testThePartialEraserLeavesPiecesOfTheStroke
+        PencilStrokeWorkflowTests/testAFingerDrawsOnlyWhenFingerDrawingIsOn
       TARGET: simulator
     steps:
       - &checkout
@@ -198,7 +207,9 @@ jobs:
         run: |
           set -o pipefail
           tests=()
-          for class in $WORKFLOW_TESTS; do tests+=("${{ matrix.option }}:MathNotesTests/$class"); done
+          for name in $DAILY_TESTS; do
+            tests+=("${{ matrix.part == 'daily' && '-only-testing' || '-skip-testing' }}:MathNotesTests/$name")
+          done
           xcodebuild test "${tests[@]}" \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
@@ -237,7 +248,10 @@ jobs:
           name: app-tests-${{ matrix.part }}-xcresult
           path: build/AppTests.xcresult
 
+  # On a push the same Catch2 tests run in WebAssembly (engine.yml), and
+  # InkEngineTests show that the app draws with the engine on Metal.
   engine-tests:
+    if: github.event_name != 'push'
     runs-on: macos-26
     timeout-minutes: 150
     env:
@@ -257,6 +271,7 @@ jobs:
       - *save-vcpkg
 
   archive:
+    if: github.event_name != 'schedule'
     runs-on: macos-26
     timeout-minutes: 150
     env:
@@ -344,7 +359,8 @@ jobs:
 
   publish:
     needs: [app-tests, engine-tests, archive]
-    if: github.ref == 'refs/heads/main'
+    # `engine-tests` is skipped on a push, which must not skip this job.
+    if: ${{ !cancelled() && !failure() && github.event_name != 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     env:
@@ -419,10 +435,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Notify that the release failed
+      - name: Notify that the release or the daily run failed
         run: *notify
         env:
-          TITLE: Math Notes ${{ env.VERSION }} release failed
+          TITLE: Math Notes ${{ github.event_name == 'schedule' && 'daily iPad tests' || format('{0} release', env.VERSION) }} failed
           TAGS: x,ipad
           CLICK: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           MESSAGE: Run ${{ github.run_id }} for ${{ github.sha }} failed; nothing was published.

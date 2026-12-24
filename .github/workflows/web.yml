@@ -41,7 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        # A push runs the workflows tagged @push in one job; see e2e/flutter.spec.ts.
+        shard: ${{ fromJSON(contains(fromJSON('["push","pull_request"]'), github.event_name) && '[1]' || '[1,2,3,4,5,6,7,8]') }}
     defaults:
       run:
         working-directory: hosts/web
@@ -66,7 +67,9 @@ jobs:
           sudo nginx -t
           sudo systemctl restart nginx
       - name: Playwright against the deployment
-        run: bunx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: >-
+          bunx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          ${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && '--grep @push' || '' }}
       - name: Browser failure evidence
         if: failure()
         uses: actions/upload-artifact@v7

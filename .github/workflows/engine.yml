@@ -1,7 +1,11 @@
 name: Engine (wasm32)
 
+# A push runs the browser workflows tagged @push. The daily run, and one started
+# by hand, take every workflow.
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 20 * * *'
   push:
     branches: ['**']
   pull_request:

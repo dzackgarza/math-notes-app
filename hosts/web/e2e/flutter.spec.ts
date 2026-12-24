@@ -103,10 +103,16 @@ async function beginTestNote(page: Page, title: string, notebook = "Test Noteboo
   await enterText(page.getByRole("textbox", { name: "Title", exact: true }), title);
 }
 
+// A push runs the workflows tagged @push: the two sessions go through the
+// editor's tools, the library, a reload, a conflict and the export once, and two
+// short ones cover a folder from the picker and an address that is not secure.
+// The daily run takes every workflow, which adds the variants: each paper, size,
+// mode and way of input.
+//
 // The two longest workflows stand first and ninth. Playwright deals the tests to
 // the shards in file order, so each opens a shard of its own and no shard waits
 // for both at its end.
-test("Flutter lecture session: every core tool on one note, pages, a PDF beside it, reload, library, a sync conflict, and export", async ({ page, context }, info) => {
+test("Flutter lecture session: every core tool on one note, pages, a PDF beside it, reload, library, a sync conflict, and export", { tag: "@push" }, async ({ page, context }, info) => {
   test.setTimeout(600_000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
@@ -695,7 +701,7 @@ function opfsFiles(page: Page): Promise<Record<string, string>> {
   });
 }
 
-test("Flutter attaches a chosen notes folder, lists its notebook and note, and changes nothing in it", async ({ page }) => {
+test("Flutter attaches a chosen notes folder, lists its notebook and note, and changes nothing in it", { tag: "@push" }, async ({ page }) => {
   test.setTimeout(60_000);
   const fixture = await filesUnder(fileURLToPath(new URL("../../../tests/documents/full", import.meta.url)));
   // A notebook (folder) holding one note, as the library lists them.
@@ -943,7 +949,7 @@ test("Flutter opens another note from the Open note button and preserves each ta
   expect(strokes).toEqual({ first: 1, second: 1 });
 });
 
-test("Flutter research session: layers, clippings, bookmarks, links between notes, split view, reload, and export", async ({ page }, info) => {
+test("Flutter research session: layers, clippings, bookmarks, links between notes, split view, reload, and export", { tag: "@push" }, async ({ page }, info) => {
   test.setTimeout(480_000);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -4421,7 +4427,7 @@ function lanAddress(deployment: string): string {
   return url.href;
 }
 
-test("Flutter at a LAN address says the address is not secure and names the localhost address", async ({ page, baseURL }, info) => {
+test("Flutter at a LAN address says the address is not secure and names the localhost address", { tag: "@push" }, async ({ page, baseURL }, info) => {
   test.setTimeout(60_000);
   if (!baseURL) throw new Error("The Playwright configuration has no baseURL");
   await page.goto(lanAddress(baseURL));
