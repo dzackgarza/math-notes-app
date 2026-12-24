@@ -46,10 +46,21 @@ env:
 # Three macOS jobs side by side, each with its own part of the engine; `publish`
 # needs all of them.
 jobs:
+  # The tests that drive the whole app take over half of the test time, so they
+  # run on a runner of their own. The other part runs every class not named
+  # here, new ones included.
   app-tests:
+    name: app-tests (${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: workflows, option: -only-testing}
+          - {part: rest, option: -skip-testing}
     env:
+      WORKFLOW_TESTS: LibraryWorkflowTests PencilStrokeWorkflowTests FigureEditorSheetWorkflowTests
       TARGET: simulator
       SWIFT_PACKAGES: &swift-packages ${{ github.workspace }}/.ci/swift-packages
     steps:
@@ -196,7 +207,9 @@ jobs:
         id: app-tests
         run: |
           set -o pipefail
-          xcodebuild test \
+          tests=()
+          for class in $WORKFLOW_TESTS; do tests+=("${{ matrix.option }}:MathNotesTests/$class"); done
+          xcodebuild test "${tests[@]}" \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
             -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
@@ -239,7 +252,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
         with:
-          name: app-tests-xcresult
+          name: app-tests-${{ matrix.part }}-xcresult
           path: build/AppTests.xcresult
 
   engine-tests:
