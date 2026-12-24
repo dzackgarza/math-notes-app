@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# Builds libInkEngine.a for iOS device and simulator (arm64, iOS 18.0) and
-# bundles them as build/InkEngine.xcframework.
+# Builds libInkEngine.a for the given iOS targets (arm64, iOS 18.0) and bundles
+# them as build/InkEngine.xcframework.
 # Follows CMake cmake-toolchains(7) "Cross Compiling for iOS" and Apple
 # "Creating a multiplatform binary framework bundle".
-# Usage: build-ios-xcframework.sh <skia-dir> <vcpkg-root>
+# Usage: build-ios-xcframework.sh <skia-dir> <vcpkg-root> <device|simulator>...
 set -euo pipefail
 
 skia_dir=$1
 vcpkg_root=$2
+targets=("${@:3}")
+((${#targets[@]} > 0))
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out=$root/build
 
 libraries=()
-for target in device simulator; do
+for target in "${targets[@]}"; do
   case $target in
     device) sysroot=iphoneos; triplet=arm64-ios ;;
     simulator) sysroot=iphonesimulator; triplet=arm64-ios-simulator ;;
+    *) echo "target must be device or simulator" >&2; exit 2 ;;
   esac
   dir=$out/ios-$target
   cmake -S "$root/core" -B "$dir" -G Ninja \

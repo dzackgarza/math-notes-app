@@ -32,104 +32,50 @@ env:
   VERSION: 0.1.${{ github.run_number }}
   BUILD: ${{ github.run_number }}
   TAG: v${{ github.run_number }}
+  SOURCE_SHA: ${{ github.sha }}
+  SKIA_DIR: ${{ github.workspace }}/.ci/skia
+  VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
+  VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.ci/vcpkg-bin,readwrite
+  # CMake reads these at configure time for the engine and Catch2 builds.
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ci/ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_MAXSIZE: 2G
 
+# Three macOS jobs side by side, each with its own part of the engine; `publish`
+# needs all of them.
 jobs:
-  build:
+  app-tests:
     runs-on: macos-26
     timeout-minutes: 150
-
     env:
-      SKIA_DIR: ${{ github.workspace }}/.ci/skia
-      VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
-      VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.ci/vcpkg-bin,readwrite
-      # CMake reads these at configure time for the engine and Catch2 builds.
-      CMAKE_C_COMPILER_LAUNCHER: ccache
-      CMAKE_CXX_COMPILER_LAUNCHER: ccache
-      CCACHE_DIR: ${{ github.workspace }}/.ci/ccache
-      CCACHE_BASEDIR: ${{ github.workspace }}
-      CCACHE_MAXSIZE: 2G
-      SOURCE_SHA: ${{ github.sha }}
+      TARGET: simulator
+      SWIFT_PACKAGES: &swift-packages ${{ github.workspace }}/.ci/swift-packages
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
 
-      # Booting now overlaps the simulator's cold start with the engine build.
-      - name: Boot an iPad Simulator
+      # Booting now overlaps the simulator's cold start with the build.
+      - &simulator
+        name: Boot an iPad Simulator and install tools
         id: simulator
         run: |
+          .github/scripts/install-ios-tools.sh &
           udid=$(xcrun simctl list devices available -j \
             | jq -r '[.devices[][] | select(.name | startswith("iPad"))][0].udid')
           xcrun simctl boot "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          wait $!
 
-      # Pinned release binaries: brew install took from 3 s to over 2 min per run.
-      - name: Install tools
-        run: |
-          set -euo pipefail
-          tools="$RUNNER_TEMP/tools"
-          mkdir -p "$tools/bin"
-          cd "$tools"
-          curl -fsSLo xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
-          curl -fsSLo ninja-mac.zip https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip
-          curl -fsSLo ccache.tar.gz https://github.com/ccache/ccache/releases/download/v4.14.1/ccache-4.14.1-darwin.tar.gz
-          shasum -a 256 -c <<'SUMS'
-          4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  xcodegen.zip
-          c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b  ninja-mac.zip
-          c279fa81e2e806b4d9e64d4a06cb569a84ef54151feef796e5d4f4e95a464563  ccache.tar.gz
-          SUMS
-          # XcodeGen reads its setting presets from share/ beside bin/; its own
-          # installer puts both there.
-          unzip -q xcodegen.zip && xcodegen/install.sh "$tools"
-          unzip -q ninja-mac.zip -d bin
-          tar xzf ccache.tar.gz && cp ccache-4.14.1-darwin/ccache bin/
-          echo "$tools/bin" >> "$GITHUB_PATH"
-          bin/xcodegen --version && bin/ninja --version && bin/ccache --version | head -1
-
-      - name: Restore compiler cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-ios-${{ github.sha }}
-          restore-keys: ccache-ios-
-
-      # Restore and save are separate so a later failing step keeps the build.
-      - name: Restore iOS Skia build
-        id: skia-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: &skia-paths |
-            ${{ env.SKIA_DIR }}/include
-            ${{ env.SKIA_DIR }}/modules
-            ${{ env.SKIA_DIR }}/src
-            ${{ env.SKIA_DIR }}/out/device/*.a
-            ${{ env.SKIA_DIR }}/out/simulator/*.a
-          key: skia-ios-${{ hashFiles('core/scripts/build-skia-ios.sh') }}
-
-      - name: Build Skia for iOS
-        if: steps.skia-cache.outputs.cache-hit != 'true'
-        run: |
-          core/scripts/build-skia-ios.sh "$SKIA_DIR" device
-          core/scripts/build-skia-ios.sh "$SKIA_DIR" simulator
-
-      - name: Save iOS Skia build
-        if: steps.skia-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: *skia-paths
-          key: ${{ steps.skia-cache.outputs.cache-primary-key }}
-
-      - name: Restore vcpkg binary cache
-        id: vcpkg-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ github.workspace }}/.ci/vcpkg-bin
-          key: vcpkg-ios-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
-
-      - name: Read the Xcode version
+      - &xcode-version
+        name: Read the Xcode version
         id: xcode
         run: echo "version=$(xcodebuild -version | tr -s '\n ' '-')" >> "$GITHUB_OUTPUT"
 
       # A Swift-only change reuses the engine framework built for the same core and Xcode.
-      - name: Restore engine xcframework
+      - &restore-engine
+        name: Restore engine xcframework
         id: engine-cache
         uses: actions/cache/restore@v6
         with:
@@ -138,30 +84,76 @@ jobs:
             build/InkEngine.xcframework
             .ci/fonts
           # The framework is built from everything in core/ except its tests.
-          key: ios-engine-v2-${{ steps.xcode.outputs.version }}-${{ hashFiles('core/**', '!core/tests/**') }}
+          key: ios-engine-v3-${{ env.TARGET }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('core/**', '!core/tests/**') }}
 
-      - name: Set up vcpkg for the engine build
+      - &restore-ccache
+        name: Restore compiler cache
         if: steps.engine-cache.outputs.cache-hit != 'true'
-        run: &vcpkg-setup |
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-ios-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            ccache-ios-${{ github.job }}-
+            ccache-ios-
+
+      - &restore-vcpkg
+        name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-bin
+          key: vcpkg-ios-${{ github.job }}-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
+          restore-keys: vcpkg-ios-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
+
+      - &get-skia
+        name: Get Skia for iOS
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: core/scripts/get-skia-ios.sh "$SKIA_DIR" "$TARGET"
+
+      - &vcpkg-setup
+        name: Set up vcpkg
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: |
           git clone -q https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
           mkdir -p "$(dirname "$VCPKG_ROOT")/vcpkg-bin"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
-      - name: Build engine xcframework
+      - &build-engine
+        name: Build engine xcframework
         if: steps.engine-cache.outputs.cache-hit != 'true'
-        run: core/scripts/build-ios-xcframework.sh "$SKIA_DIR" "$VCPKG_ROOT"
+        run: core/scripts/build-ios-xcframework.sh "$SKIA_DIR" "$VCPKG_ROOT" "$TARGET"
 
-      - name: Save engine xcframework
+      - &save-engine
+        name: Save engine xcframework
         if: steps.engine-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *engine-paths
           key: ${{ steps.engine-cache.outputs.cache-primary-key }}
 
-      - uses: oven-sh/setup-bun@v2
+      - &save-ccache
+        name: Save compiler cache
+        if: ${{ !cancelled() && steps.engine-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-ios-${{ github.job }}-${{ github.sha }}
+
+      - &save-vcpkg
+        name: Save vcpkg binary cache
+        if: ${{ !cancelled() && steps.engine-cache.outputs.cache-hit != 'true' && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-bin
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       # build-tikz.mjs pins every source revision it fetches.
-      - name: Restore iPad TikZ resources
+      - &restore-tikz
+        name: Restore iPad TikZ resources
         id: tikz-cache
         uses: actions/cache/restore@v6
         with:
@@ -170,21 +162,36 @@ jobs:
             Resources/TikZRuntime/figure-generator.js
           key: ios-tikz-${{ hashFiles('hosts/web/build-tikz.mjs', 'hosts/web/tikz-embed.html', 'hosts/web/ipad-figure-generator.js') }}
 
-      - name: Build iPad TikZ resources
+      - &setup-bun
+        uses: oven-sh/setup-bun@v2
+        if: steps.tikz-cache.outputs.cache-hit != 'true'
+
+      - &build-tikz
+        name: Build iPad TikZ resources
         if: steps.tikz-cache.outputs.cache-hit != 'true'
         run: node hosts/web/build-tikz.mjs Resources/TikZEditor Resources/TikZRuntime
 
-      - name: Save iPad TikZ resources
+      - &save-tikz
+        name: Save iPad TikZ resources
         if: steps.tikz-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: *tikz-paths
           key: ${{ steps.tikz-cache.outputs.cache-primary-key }}
 
-      - name: Generate Xcode project
+      # project.yml pins every Swift package to an exact version.
+      - &restore-packages
+        name: Restore Swift packages
+        id: packages-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.SWIFT_PACKAGES }}
+          key: ios-swift-packages-${{ hashFiles('project.yml') }}
+
+      - &generate
+        name: Generate Xcode project
         run: xcodegen generate
 
-      # App tests run before the slower Catch2 build so their failures surface first.
       - name: Test the app's engine link on the iPad Simulator
         id: app-tests
         run: |
@@ -192,9 +199,17 @@ jobs:
           xcodebuild test \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
+            -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath build/AppTests.xcresult \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Save Swift packages
+        if: ${{ !cancelled() && steps.packages-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.SWIFT_PACKAGES }}
+          key: ${{ steps.packages-cache.outputs.cache-primary-key }}
 
       # xcodebuild puts some failures, such as a package or scheme problem
       # that stops the build being planned, only in the result bundle.
@@ -226,27 +241,51 @@ jobs:
           name: app-tests-xcresult
           path: build/AppTests.xcresult
 
-      - name: Set up vcpkg for the Catch2 build
-        if: ${{ !cancelled() && steps.engine-cache.outputs.cache-hit == 'true' }}
-        run: *vcpkg-setup
+  engine-tests:
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      TARGET: simulator
+    steps:
+      - *checkout
+      - *simulator
+      - *restore-ccache
+      - *restore-vcpkg
+      - *get-skia
+      - *vcpkg-setup
 
       - name: Run the engine Catch2 tests in the iPad Simulator
-        if: ${{ !cancelled() }}
         run: core/scripts/test-ios-simulator.sh "$SKIA_DIR" "$VCPKG_ROOT" "${{ steps.simulator.outputs.udid }}"
 
-      - name: Save compiler cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ccache-ios-${{ github.sha }}
+      - *save-ccache
+      - *save-vcpkg
 
-      - name: Save iOS dependency cache
-        if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ github.workspace }}/.ci/vcpkg-bin
-          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+  archive:
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      TARGET: device
+      SWIFT_PACKAGES: *swift-packages
+    steps:
+      - *checkout
+      - name: Install tools
+        run: .github/scripts/install-ios-tools.sh
+      - *xcode-version
+      - *restore-engine
+      - *restore-ccache
+      - *restore-vcpkg
+      - *get-skia
+      - *vcpkg-setup
+      - *build-engine
+      - *save-engine
+      - *save-ccache
+      - *save-vcpkg
+      - *restore-tikz
+      - *setup-bun
+      - *build-tikz
+      - *save-tikz
+      - *restore-packages
+      - *generate
 
       - name: Build unsigned archive
         run: |
@@ -254,6 +293,7 @@ jobs:
           xcodebuild archive \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
+            -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -301,10 +341,30 @@ jobs:
             --arg base "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG" \
             -f sidestore-source.jq > source.json
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MathNotes-${{ env.BUILD }}
+          path: |
+            MathNotes.ipa
+            source.json
+          retention-days: 7
+
+  publish:
+    needs: [app-tests, engine-tests, archive]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: MathNotes-${{ env.BUILD }}*
+          merge-multiple: true
+
       # A release requires a successful Engine (wasm32) wasm check for this revision.
       # Any successful run counts; a newer run still in progress does not hide it.
       - name: Wait for the engine tests of the release revision
-        if: github.ref == 'refs/heads/main'
         timeout-minutes: 60
         env:
           GH_TOKEN: ${{ github.token }}
@@ -325,7 +385,6 @@ jobs:
 
       # Re-running a run reuses its number, so replace that release's assets.
       - name: Publish IPA and source as a release
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -339,16 +398,14 @@ jobs:
           fi
 
       - name: Check published source serves this build
-        if: github.ref == 'refs/heads/main'
         run: |
           url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/source.json"
           test "$(curl -fsSL "$url" | jq -r '.apps[0].versions[0].buildVersion')" = "$BUILD"
           ipa=$(jq -r '.apps[0].versions[0].downloadURL' source.json)
-          test "$(curl -fsSL "$ipa" | wc -c | tr -d ' ')" = "$(stat -f %z MathNotes.ipa)"
+          test "$(curl -fsSL "$ipa" | wc -c | tr -d ' ')" = "$(stat -c %s MathNotes.ipa)"
 
       # Subscribe to this topic in the ntfy app to get a system notification per build.
       - name: Notify that the build is ready
-        if: github.ref == 'refs/heads/main'
         run: &notify |
           status=$(curl -sS -o /dev/stderr -w '%{http_code}' \
             -H "Title: $TITLE" \
@@ -363,8 +420,13 @@ jobs:
           CLICK: https://github.com/${{ github.repository }}/releases/tag/${{ env.TAG }}
           MESSAGE: Build ${{ env.BUILD }} from ${{ github.sha }} is published. Refresh the source in SideStore to install it.
 
+  report-failure:
+    needs: [app-tests, engine-tests, archive, publish]
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: Notify that the release failed
-        if: ${{ failure() && github.ref == 'refs/heads/main' }}
         run: *notify
         env:
           TITLE: Math Notes ${{ env.VERSION }} release failed
