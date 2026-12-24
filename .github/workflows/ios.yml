@@ -62,7 +62,6 @@ jobs:
     env:
       WORKFLOW_TESTS: LibraryWorkflowTests PencilStrokeWorkflowTests FigureEditorSheetWorkflowTests
       TARGET: simulator
-      SWIFT_PACKAGES: &swift-packages ${{ github.workspace }}/.ci/swift-packages
     steps:
       - &checkout
         uses: actions/checkout@v7
@@ -190,15 +189,6 @@ jobs:
           path: *tikz-paths
           key: ${{ steps.tikz-cache.outputs.cache-primary-key }}
 
-      # project.yml pins every Swift package to an exact version.
-      - &restore-packages
-        name: Restore Swift packages
-        id: packages-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.SWIFT_PACKAGES }}
-          key: ios-swift-packages-${{ hashFiles('project.yml') }}
-
       - &generate
         name: Generate Xcode project
         run: xcodegen generate
@@ -212,17 +202,9 @@ jobs:
           xcodebuild test "${tests[@]}" \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
-            -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             -resultBundlePath build/AppTests.xcresult \
             CODE_SIGNING_ALLOWED=NO
-
-      - name: Save Swift packages
-        if: ${{ !cancelled() && steps.packages-cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.SWIFT_PACKAGES }}
-          key: ${{ steps.packages-cache.outputs.cache-primary-key }}
 
       # xcodebuild puts some failures, such as a package or scheme problem
       # that stops the build being planned, only in the result bundle.
@@ -279,7 +261,6 @@ jobs:
     timeout-minutes: 150
     env:
       TARGET: device
-      SWIFT_PACKAGES: *swift-packages
     steps:
       - *checkout
       - name: Install tools
@@ -298,7 +279,6 @@ jobs:
       - *setup-bun
       - *build-tikz
       - *save-tikz
-      - *restore-packages
       - *generate
 
       - name: Build unsigned archive
@@ -307,7 +287,6 @@ jobs:
           xcodebuild archive \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
-            -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \

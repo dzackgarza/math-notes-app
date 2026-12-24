@@ -104,9 +104,6 @@ targets:
         TARGETED_DEVICE_FAMILY: "2"
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
-    scheme:
-      testTargets:
-        - MathNotesTests
   MathNotesTests:
     type: bundle.unit-test
     platform: iOS
@@ -123,3 +120,14 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "2"
+schemes:
+  MathNotes:
+    build:
+      targets:
+        MathNotes: all
+    test:
+      targets:
+        - MathNotesTests
+      # Under the debugger an app takes minutes to start in an iOS 26 simulator:
+      # https://developer.apple.com/forums/thread/820720
+      debugEnabled: false
