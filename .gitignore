@@ -9,4 +9,3 @@ test-results/
 playwright-report/
 .ci/
 hosts/web/flutter/generated_fonts/
-docs/ui-reference/
