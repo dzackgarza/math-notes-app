@@ -14,15 +14,19 @@ jobs:
         with:
           name: engine-module
           path: hosts/web/src/engine/wasm
+      - uses: actions/download-artifact@v8
+        with:
+          name: flutter-app
+          path: hosts/web/flutter/build/web
       - uses: oven-sh/setup-bun@v2
       - name: Install
         run: |
           bun update @dzackgarza/freetikz
           bunx playwright install --with-deps chromium
       - uses: extractions/setup-just@v4
-      - name: Build Flutter host
+      - name: Add the engine bridge to the Flutter app
         working-directory: .
-        run: just _flutter-host
+        run: just _flutter-bridge
       - uses: actions/upload-artifact@v7
         with:
           name: web-app
@@ -37,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         working-directory: hosts/web

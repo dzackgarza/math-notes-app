@@ -10,9 +10,18 @@ env:
   VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
   VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}/.ci/vcpkg-bin,readwrite
   BUILD_DIR: core/build/wasm
+  # emcc runs clang through ccache:
+  # https://emscripten.org/docs/compiling/Building-Projects.html#using-a-compiler-wrapper
+  EM_COMPILER_WRAPPER: ccache
+  CCACHE_DIR: ${{ github.workspace }}/.ci/ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_COMPILERCHECK: content
+  CCACHE_MAXSIZE: 500M
 
 jobs:
-  wasm:
+  # The web app needs only the engine module, so its jobs start from this one
+  # while `wasm` builds and runs the engine's tests.
+  module:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -20,7 +29,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build wabt qpdf brotli libxml2-utils
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache
 
       - uses: emscripten-core/setup-emsdk@v16
         with:
@@ -28,10 +37,17 @@ jobs:
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ github.workspace }}/.ci/vcpkg-bin
           key: vcpkg-wasm-${{ env.EMSDK_VERSION }}-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
+          restore-keys: ccache-wasm-${{ env.EMSDK_VERSION }}-
 
       - name: Set up vcpkg
         run: |
@@ -49,6 +65,105 @@ jobs:
             -DVCPKG_MANIFEST_FEATURES=tests \
             -DINK_BUILD_TESTS=ON
 
+      # Saved here, so that a later failure in the job keeps the built ports.
+      - name: Save vcpkg binary cache
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-bin
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
+      - name: Check vcpkg built nothing on a cache hit
+        if: steps.vcpkg-cache.outputs.cache-hit == 'true'
+        run: |
+          grep -E 'Restored [0-9]+ package' "$BUILD_DIR/vcpkg-manifest-install.log"
+          if grep -E '^Building [a-z0-9-]+:wasm32-emscripten' "$BUILD_DIR/vcpkg-manifest-install.log"; then exit 1; fi
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Node 24, which runs the .ts test files with type stripping
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Engine module and TypeScript wrapper
+        run: |
+          (cd hosts/web && bun update @dzackgarza/freetikz)
+          PATH="$PWD/hosts/web/node_modules/.bin:$PATH" cmake --build "$BUILD_DIR" --target engine engine_test
+          ccache --show-stats
+          mkdir -p hosts/web/src/engine/wasm
+          cp "$BUILD_DIR"/web/engine.* "$BUILD_DIR"/web/engine_test.* hosts/web/src/engine/wasm/
+          cd hosts/web
+          bunx tsc -b
+          node --test src/engine/engine.test.ts
+
+      - name: Save compiler cache
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: engine-module
+          path: ${{ env.BUILD_DIR }}/web/
+          if-no-files-found: error
+
+  # ios.yml publishes only when the check named `wasm` succeeds. It needs
+  # `module`, so its success covers the wrapper tests too.
+  wasm:
+    needs: module
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache wabt qpdf brotli libxml2-utils
+
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-bin
+          key: vcpkg-wasm-${{ env.EMSDK_VERSION }}-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-module
+          restore-keys: ccache-wasm-${{ env.EMSDK_VERSION }}-
+
+      - name: Set up vcpkg
+        run: |
+          git clone -q https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          mkdir -p "$(dirname "$VCPKG_ROOT")/vcpkg-bin"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configure (vcpkg resolves wasm32-emscripten ports)
+        run: |
+          cmake -S core -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake" \
+            -DVCPKG_TARGET_TRIPLET=wasm32-emscripten \
+            -DVCPKG_MANIFEST_FEATURES=tests \
+            -DINK_BUILD_TESTS=ON
+
+      # Saved here, so that a later failure in the job keeps the built ports.
+      - name: Save vcpkg binary cache
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-bin
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+
       - name: Check vcpkg built nothing on a cache hit
         if: steps.vcpkg-cache.outputs.cache-hit == 'true'
         run: |
@@ -56,7 +171,13 @@ jobs:
           if grep -E '^Building [a-z0-9-]+:wasm32-emscripten' "$BUILD_DIR/vcpkg-manifest-install.log"; then exit 1; fi
 
       - name: Build
-        run: cmake --build "$BUILD_DIR"
+        run: cmake --build "$BUILD_DIR" && ccache --show-stats
+
+      - name: Save compiler cache
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-wasm-${{ env.EMSDK_VERSION }}-${{ github.sha }}-tests
 
       - name: Test under Node
         working-directory: ${{ env.BUILD_DIR }}
@@ -73,7 +194,7 @@ jobs:
           out="$BUILD_DIR/documents"
           node "$BUILD_DIR/tests/write_documents.js" tests/documents "$out" full custom-size
           xmllint --noout "$out"/*/pages/*.svg
-          uvx --with universal-ink-library==2.1.1 python core/tests/inkml_check.py "$out"/*
+          uvx --with universal-ink-library==2.1.2 python core/tests/inkml_check.py "$out"/*
 
       - name: Check the wasm uses no threads (Memory and target_features sections only; data segments hold strings such as shared_ptr)
         run: |
@@ -101,27 +222,22 @@ jobs:
           bunx playwright install --with-deps chromium
           bunx playwright test -c playwright.config.mjs --project chromium
 
-      - name: Node 24, which runs the .ts test files with type stripping
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Engine module and TypeScript wrapper
-        run: |
-          (cd hosts/web && bun update @dzackgarza/freetikz)
-          PATH="$PWD/hosts/web/node_modules/.bin:$PATH" cmake --build "$BUILD_DIR" --target engine engine_test
-          mkdir -p hosts/web/src/engine/wasm
-          cp "$BUILD_DIR"/web/engine.* "$BUILD_DIR"/web/engine_test.* hosts/web/src/engine/wasm/
-          cd hosts/web
-          bunx tsc -b
-          node --test src/engine/engine.test.ts
-
+  # The Flutter build reads nothing from the engine module.
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - uses: extractions/setup-just@v4
+      - name: Build Flutter app
+        run: just _flutter-app
       - uses: actions/upload-artifact@v7
         with:
-          name: engine-module
-          path: ${{ env.BUILD_DIR }}/web/
+          name: flutter-app
+          path: hosts/web/flutter/build/web/
           if-no-files-found: error
 
   web:
-    needs: wasm
+    needs: [module, flutter]
     uses: ./.github/workflows/web.yml

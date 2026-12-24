@@ -25,16 +25,24 @@ web-build: engine-module
     cp {{build}}/web/engine.* {{build}}/web/engine_test.* hosts/web/src/engine/wasm/
     just _flutter-host
 
-[doc("Build the Flutter host; CI supplies the engine module as an artifact.")]
+[doc("Build the Flutter host from an engine module in hosts/web/src/engine/wasm.")]
 [private]
-_flutter-host: _flutter-sdk
+_flutter-host: _flutter-app _flutter-bridge
+
+[doc("Build the Flutter app and its TikZ editor. Neither reads the engine module, so CI builds them alongside it.")]
+[private]
+_flutter-app: _flutter-sdk
     cmake -P core/cmake/TextFonts.cmake
     mkdir -p hosts/web/flutter/generated_fonts
     cp .ci/fonts/*.ttf hosts/web/flutter/generated_fonts/
-    cd hosts/web && bunx tsc -b && bunx --bun vite build --config vite.flutter.config.ts
     cd hosts/web/flutter && '{{flutter}}/bin/flutter' pub get --enforce-lockfile && '{{flutter}}/bin/flutter' build web --base-href /math-notes/ --no-web-resources-cdn --source-maps
-    rsync -a --delete hosts/web/flutter/build/bridge/ hosts/web/flutter/build/web/bridge/
     bun hosts/web/build-tikz.mjs
+
+[doc("Build the bridge to the engine module into the built Flutter app, then its service worker.")]
+[private]
+_flutter-bridge:
+    cd hosts/web && bunx tsc -b && bunx --bun vite build --config vite.flutter.config.ts
+    rsync -a --delete hosts/web/flutter/build/bridge/ hosts/web/flutter/build/web/bridge/
     cd hosts/web && bun flutter-cache.mjs
 
 [doc("Install emsdk 4.0.7, vcpkg and the Playwright browsers where the recipes look for them (the setup steps of the engine workflow).")]
@@ -116,7 +124,7 @@ web-engine-test: engine-module
 web-deploy: web-build
     rsync -a --delete hosts/web/flutter/build/web/ /var/www/math-notes/
 
-[doc("Deploy the CI build of the checked-out commit: the engine module to hosts/web/src/engine/wasm, the web app to /var/www/math-notes. The artifacts exist once the step \"Build Flutter host\" of the Engine (wasm32) run has run (`gh run watch --interval 60 <run>`).")]
+[doc("Deploy the CI build of the checked-out commit: the engine module to hosts/web/src/engine/wasm, the web app to /var/www/math-notes. The artifacts exist once the job \"web\" of the Engine (wasm32) run has run (`gh run watch --interval 60 <run>`).")]
 [private]
 web-fetch:
     #!/usr/bin/env bash
