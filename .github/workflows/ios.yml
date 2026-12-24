@@ -46,10 +46,21 @@ env:
 # Three macOS jobs side by side, each with its own part of the engine; `publish`
 # needs all of them.
 jobs:
+  # The tests that drive the whole app take over half of the test time, so they
+  # run on a runner of their own. The other part runs every class not named
+  # here, new ones included.
   app-tests:
+    name: app-tests (${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {part: workflows, option: -only-testing}
+          - {part: rest, option: -skip-testing}
     env:
+      WORKFLOW_TESTS: LibraryWorkflowTests PencilStrokeWorkflowTests FigureEditorSheetWorkflowTests
       TARGET: simulator
       SWIFT_PACKAGES: &swift-packages ${{ github.workspace }}/.ci/swift-packages
     steps:
@@ -106,18 +117,6 @@ jobs:
           path: ${{ github.workspace }}/.ci/vcpkg-bin
           key: vcpkg-ios-${{ github.job }}-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
           restore-keys: vcpkg-ios-${{ hashFiles('core/vcpkg.json', 'core/triplets/**') }}
-
-      - &seed
-        name: Restore the Skia cache of main
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ${{ env.SKIA_DIR }}/include
-            ${{ env.SKIA_DIR }}/modules
-            ${{ env.SKIA_DIR }}/src
-            ${{ env.SKIA_DIR }}/out/device/*.a
-            ${{ env.SKIA_DIR }}/out/simulator/*.a
-          key: skia-ios-${{ hashFiles('core/scripts/build-skia-ios.sh') }}
 
       - &get-skia
         name: Get Skia for iOS
@@ -208,7 +207,9 @@ jobs:
         id: app-tests
         run: |
           set -o pipefail
-          xcodebuild test \
+          tests=()
+          for class in $WORKFLOW_TESTS; do tests+=("${{ matrix.option }}:MathNotesTests/$class"); done
+          xcodebuild test "${tests[@]}" \
             -project MathNotes.xcodeproj \
             -scheme MathNotes \
             -clonedSourcePackagesDirPath "$SWIFT_PACKAGES" \
@@ -229,7 +230,7 @@ jobs:
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
         run: |
           xcrun xcresulttool get build-results --path build/AppTests.xcresult
-          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult
+          xcrun xcresulttool get test-results summary --path build/AppTests.xcresult | tee build/summary.json
           # The simulator writes the host app's crash reports here: print each
           # exception and the crashed thread's frames.
           for report in ~/Library/Logs/DiagnosticReports/MathNotes*.ips; do
@@ -240,6 +241,7 @@ jobs:
                 "\($r.usedImages[.imageIndex].name) \(.symbol // "?") +\(.symbolLocation // .imageOffset)"]}'
           done
           # When the app itself never built, its own build says why.
+          if jq -e '.totalTestCount > 0' build/summary.json; then exit 0; fi
           xcodebuild -project MathNotes.xcodeproj -scheme MathNotes -showBuildSettings \
             -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" \
             | grep -E '^ +(TARGET_NAME|PRODUCT_NAME|TEST_HOST|BUILT_PRODUCTS_DIR|SUPPORTED_PLATFORMS|SDKROOT) ='
@@ -250,7 +252,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ failure() && steps.app-tests.conclusion == 'failure' }}
         with:
-          name: app-tests-xcresult
+          name: app-tests-${{ matrix.part }}-xcresult
           path: build/AppTests.xcresult
 
   engine-tests:
@@ -263,7 +265,6 @@ jobs:
       - *simulator
       - *restore-ccache
       - *restore-vcpkg
-      - *seed
       - *get-skia
       - *vcpkg-setup
 
@@ -287,7 +288,6 @@ jobs:
       - *restore-engine
       - *restore-ccache
       - *restore-vcpkg
-      - *seed
       - *get-skia
       - *vcpkg-setup
       - *build-engine
