@@ -151,7 +151,7 @@ web-test: web-deploy
 
 write_dir := env_var_or_default("WRITE_DIR", env_var("HOME") / ".cache/math-notes/Write")
 
-[doc("Build the head of the Write fork (dzackgarza/Write, branch replay-harness) and regenerate every case in tests/fixtures/write (see its README.md).")]
+[doc("Build the head of the Write fork (dzackgarza/Write, default branch) and regenerate every case in tests/fixtures/write (see its README.md).")]
 [private]
 write-fixtures:
     #!/usr/bin/env bash
@@ -159,11 +159,11 @@ write-fixtures:
     W="{{write_dir}}"
     F="{{justfile_directory()}}/tests/fixtures/write"
     if [ ! -d "$W" ]; then
-      git clone --recurse-submodules -b replay-harness https://github.com/dzackgarza/Write "$W"
+      git clone --recurse-submodules https://github.com/dzackgarza/Write "$W"
     fi
-    git -C "$W" fetch origin replay-harness
-    git -C "$W" checkout -q replay-harness
-    git -C "$W" merge --ff-only origin/replay-harness
+    git -C "$W" fetch origin master
+    git -C "$W" checkout -q master
+    git -C "$W" merge --ff-only origin/master
     git -C "$W" submodule update --init miniz nanovgXC pugixml stb ugui ulib usvg
     env -u EMSDK make -C "$W/syncscribble" USE_SYSTEM_SDL=1 DEBUG=1 SANITIZE=0 -j"$(nproc)" >/dev/null
     cp "$W"/scribbleres/fonts/* "$W/syncscribble/Debug/"
