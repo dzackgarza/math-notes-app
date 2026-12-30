@@ -4,7 +4,7 @@ Input traces and the results that Stylus Labs Write computes for them. The
 engine tests replay the same traces and compare their results with these.
 
 Write is the fork [dzackgarza/Write](https://github.com/dzackgarza/Write),
-branch `replay-harness`, based on upstream commit `401b65d`. `just write-fixtures`
+whose default branch `master` is based on upstream commit `401b65d`. `just write-fixtures`
 builds the head of that branch and regenerates every case (see "Regenerating").
 
 ## Cases
@@ -143,7 +143,7 @@ Command numbers: `ID_UNDO` = 100, `ID_REDO` = 101, `ID_SELALL` = 102,
 
 `just write-fixtures` clones the fork to `$WRITE_DIR` (default
 `~/.cache/math-notes/Write`) when it is missing, moves it to the head of
-`replay-harness`, and builds it. The build initializes the submodules miniz,
+`master`, and builds it. The build initializes the submodules miniz,
 nanovgXC, pugixml, stb, ugui, ulib and usvg (SDL comes from the system:
 `USE_SYSTEM_SDL`), and unsets `EMSDK`, which would make the Makefile of Write
 build for wasm. Then the recipe:
