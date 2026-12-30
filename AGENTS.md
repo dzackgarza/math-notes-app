@@ -1,11 +1,27 @@
+> **Planning migration — Spec Kit and itree**
+>
+> Select the work-unit issue with itree. Use Spec Kit to plan and execute the work.
+> The issue body and comments hold the current plan, tasks, progress and evidence.
+> Earlier instructions that assign this work to vault cards or a separate task list
+> identify records to migrate. Match each obligation to its owning issue. Preserve
+> task IDs, order, prerequisites, acceptance criteria and evidence. Verify the transfer
+> on the issue before retiring the old tracker. An open obligation stays open.
+
 # AGENTS.md
+
+The work of this repository needs no container: it runs no TeX, pandoc, Lean or computer
+algebra system. For a task that does, the [image guide](https://github.com/dzackgarza/ai-review-ci/blob/main/SAGE-CONTAINER.md#use-the-image)
+names the image to use; the Sage image is the largest, and its download delays the first
+check of each run by minutes.
 
 Read README.md (pipeline, layout) and TRAPS.md (known failures) first.
 
 Builds run in CI, not on this machine: commit, push, `gh run watch --interval 60` the
 "Engine (wasm32)" run, then `just web-fetch` deploys its build to
 `http://localhost/math-notes/` for the Playwright workflows. Run targeted
-workflows against that deployment; CI runs the whole suite.
+workflows against that deployment. A push runs the workflows tagged `@push` in CI;
+the whole suite runs daily, so a new workflow needs the tag only when no tagged one
+shows what it shows.
 
 ## Product boundary: handwritten drafts
 
@@ -99,7 +115,7 @@ agent-memory add --scope project --type context --title <title> --content <conte
 agent-memory add --scope project --type reference --title <title> --content <content>
 ```
 
-Plan work is card-backed. Create and update plan cards with `agent-memory plan add` and `agent-memory plan update`, not `agent-memory add --type plan`.
+Use Spec Kit to plan each itree work unit. Its GitHub issue owns the current plan, tasks and progress.
 
 Use `agent-memory retrieve <key>`, `agent-memory update <key>`, and `agent-memory delete <key>` for memory CRUD.
 

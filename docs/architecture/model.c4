@@ -1,0 +1,734 @@
+// Canonical semantic model; native exports are generated with LikeC4 1.61.1.
+specification {
+  element repository
+  element application
+  element library
+  element subsystem
+  element datastore { style { shape cylinder } }
+  element externalProcess
+  element externalService
+  element actor
+  tag owned
+  tag upstream
+  tag external
+  tag generated
+  tag build
+  tag test
+  tag legacy
+}
+
+model {
+  project = repository "Math Notes" {
+    #owned
+    description "A folder-backed handwritten notebook editor with a SwiftUI/UIKit iPad host and a Flutter web host. Both call the same C++ engine for ink, selection, page/layer editing, SVG/InkML persistence, rendering and PDF export. Host adapters own folder permissions, save/recovery/conflict handling, library presentation and explicit captured-figure integration."
+    technology "C++20/Skia/Google Ink; Swift/UIKit/SwiftUI; Dart/Flutter; TypeScript/WASM"
+    metadata {
+      sourcePaths ["Sources/MathNotesApp.swift", "Sources/ContentView.swift", "core/include/ink.h", "core/src/ink.cpp", "hosts/web/flutter/lib/main.dart", "hosts/web/src/flutter.ts"]
+      ownership "Repository-maintained engine, host adapters, interfaces and tests. Google Ink, Skia, Immer, pugixml, Boost and FastFloat are external dependencies selected by CMake/vcpkg. Flutter, PDFKit, MuPDF, KSCrash, FreeTikZ and the pinned TikZ editor/embed mirror supply distinct external capabilities. Source comments identify selected algorithms adapted from Write and other projects; this map describes the present implementation rather than attributing those external repositories wholesale to this repository. Bundled fonts, test traces and golden images are data; CI builds the engine and editor bundles."
+      sourceRevision "4ccecfb7f5a62ff107cf8a3af39d481765374b5b"
+    }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/MathNotesApp.swift "Sources/MathNotesApp.swift"
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift"
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/include/ink.h "core/include/ink.h"
+    engine = library "Shared notebook engine" {
+      #owned
+      description "Platform-independent document, editing, serialization and rendering implementation behind an opaque-handle C ABI."
+      technology "C++/build tooling"
+      metadata {
+        sourcePaths ["core/include/ink.h", "core/src/ink.cpp"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/include/ink.h "core/include/ink.h"
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp"
+      abi = library "ABI and handle ownership" {
+        #owned
+        description "Validates arguments and enum values, translates C++/JSON exceptions into status plus last-error text, owns documents/canvases/asset buffers, dispatches mutations and exposes struct-layout checks and a trace callback for hosts. Dirty-file export includes new figure/font assets and deletions; markSaved advances the baseline."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/include/ink.h", "core/src/ink.cpp", "core/src/editor/canvas.h"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/include/ink.h "core/include/ink.h"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/canvas.h "core/src/editor/canvas.h"
+      }
+      document = subsystem "Persistent document and history" {
+        #owned
+        description "Immer values represent notebooks, ordered pages/layers and stroke/shape/image/text/bookmark/link/figure elements. History stores snapshots with undo/redo and a saved baseline. Page/layer mutation updates references; templates supply initial paper and page insertion. Arrangement/layout maps pages into content coordinates."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/document/document.h", "core/src/editor/history.cpp", "core/src/document/pages.cpp", "core/src/document/layers.cpp", "core/src/document/templates.cpp", "core/src/layout/layout.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/document/document.h "core/src/document/document.h"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/history.cpp "core/src/editor/history.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/document/pages.cpp "core/src/document/pages.cpp"
+      }
+      format = subsystem "Notebook, SVG and pen serialization" {
+        #owned
+        description "Reads notebook.json, ordered page references and SVG groups; keeps missing/unparseable pages as error records and recognizes unlisted pages. Serializes SVG geometry, original InkML sample channels, paper, text and links. Computes changed/removed files by persistent page identity and asset reachability. Pen JSON carries tools and presets."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/format/notebook.cpp", "core/src/format/page_svg.cpp", "core/src/format/pens.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/format/notebook.cpp "core/src/format/notebook.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/format/page_svg.cpp "core/src/format/page_svg.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/format/pens.cpp "core/src/format/pens.cpp"
+      }
+      ink = subsystem "Stroke input and erasing" {
+        #owned
+        description "Routes real/predicted/updated samples into Google Ink brushes and InProgressStroke; transforms coordinates, clips committed ink to page bounds, commits immutable history and discards canceled input. Erasing computes disk/capsule intersections, rebuilds stroke outlines and handles supported shape geometry. Hidden or locked layers reject editing."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/editor/editor.cpp", "core/src/editor/erase.cpp", "core/src/strokes/clip.cpp", "core/src/strokes/outline.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/editor.cpp "core/src/editor/editor.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/erase.cpp "core/src/editor/erase.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/strokes/clip.cpp "core/src/strokes/clip.cpp"
+      }
+      selection = subsystem "Selection, clipboard and text editing" {
+        #owned
+        description "Routes selection handles before drawing; rectangle/lasso/oval/ruled tools use element bounds and Google Ink meshes. Transforms, recolors, groups bookmarks/links, edits text, duplicates and transfers selected SVG. Clipboard embedding/extraction carries image and figure assets and allocates noncolliding IDs."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/editor/select.cpp", "core/src/selection/selection.cpp", "core/src/selection/ruled.cpp", "core/src/geometry/hit_shapes.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/select.cpp "core/src/editor/select.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/selection/selection.cpp "core/src/selection/selection.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/selection/ruled.cpp "core/src/selection/ruled.cpp"
+      }
+      reflow = subsystem "Insert-space gestures" {
+        #owned
+        description "Captures editable elements beyond the gesture, computes vertical/horizontal/ruled shifts, deletes swept content when closing space, and carries overflowing elements into following/new template pages. Keeps unchanged persistent values for renderer reuse."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/document/reflow.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/document/reflow.cpp "core/src/document/reflow.cpp"
+      }
+      figures = subsystem "Figure and navigation records" {
+        #owned
+        description "Explicit figure capture fixes page/layer identity and tracks captured stroke IDs. Completion groups those strokes and records scene JSON/TikZ assets; draft text is a separate asset. Recursive navigation enumerates pages, bookmarks and links for host navigation and PDF annotations."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/editor/editor.cpp", "core/src/ink.cpp", "core/src/document/figures.cpp", "core/src/document/navigation.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/editor.cpp "core/src/editor/editor.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/document/figures.cpp "core/src/document/figures.cpp"
+      }
+      render = subsystem "Incremental drawing and text layout" {
+        #owned
+        description "Skia caches elements and decoded images, compares immutable pages, redraws affected regions and composites live ink/selection overlays. SkParagraph/ICU and bundled Noto fonts lay out multilingual text. Shared drawing also renders thumbnails and exported pages."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/render/renderer.cpp", "core/src/render/text_layout.cpp", "core/src/render/text_font.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/renderer.cpp "core/src/render/renderer.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/text_layout.cpp "core/src/render/text_layout.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/text_font.cpp "core/src/render/text_font.cpp"
+      }
+      surfaces = subsystem "Metal and WebGL surfaces" {
+        #owned
+        description "Wraps CAMetalLayer drawables or a WebGL2 framebuffer in a Skia Ganesh surface, flushes/presents each rendered frame and releases platform contexts. Hosts supply size, pixel ratio and view transform."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/render/metal_surface.mm", "core/src/render/webgl_surface.cpp", "core/src/render/host_surface.h"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/metal_surface.mm "core/src/render/metal_surface.mm"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/webgl_surface.cpp "core/src/render/webgl_surface.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/host_surface.h "core/src/render/host_surface.h"
+      }
+      pdf = subsystem "PDF rendering and annotations" {
+        #owned
+        description "Exports selected pages/layers through Skia PDF with fixed creation/modification dates, individual page dimensions, named page/bookmark destinations and internal/external link annotations."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/src/export/pdf.cpp", "core/src/ink.cpp"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/export/pdf.cpp "core/src/export/pdf.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp"
+      }
+    }
+    ipad = application "Native iPad application" {
+      #owned
+      description "SwiftUI library/workspace with UIKit ink surface and document-provider persistence."
+      technology "Swift"
+      metadata {
+        sourcePaths ["Sources/MathNotesApp.swift", "Sources/ContentView.swift"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/MathNotesApp.swift "Sources/MathNotesApp.swift"
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift"
+      workspace = subsystem "Workspace and session lifecycle" {
+        #owned
+        description "ContentView composes library, tabs, split editors and feature sheets; OpenNotesState owns document sessions, independent view state, focused/linked viewports, one-second autosave, recovery status and save-before-close/move/import transitions. Capture guards prevent conflicting workspace actions."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/ContentView.swift", "Sources/OpenNotesState.swift", "Sources/MathNotesApp.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/OpenNotesState.swift "Sources/OpenNotesState.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/MathNotesApp.swift "Sources/MathNotesApp.swift"
+      }
+      adapter = subsystem "Native engine ownership" {
+        #owned
+        description "EngineDocument converts Swift Data/strings and C pointer results into throwing document/page/layer/history/figure/export methods and releases the opaque document at deinit."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/EngineDocument.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/EngineDocument.swift "Sources/EngineDocument.swift"
+      }
+      input = subsystem "UIKit canvas and Pencil input" {
+        #owned
+        description "InkCanvasView owns a Metal canvas, dispatches coalesced/predicted Pencil samples with stable estimate IDs, normalizes pressure/pose/time and sends late estimate updates. Native host state cancels strokes when inactive or suppressed; optional single-finger drawing yields to multitouch navigation."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/InkCanvasView.swift", "Sources/PencilInput.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InkCanvasView.swift "Sources/InkCanvasView.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/PencilInput.swift "Sources/PencilInput.swift"
+      }
+      editor = subsystem "Editor gestures and commands" {
+        #owned
+        description "InkEditorViewController coordinates scroll/zoom/fit, page navigation and pull-to-add, Pencil actions, keyboard/menu commands, selection drag/drop/clipboard, text insertion, bookmarks/links and capture UI. SwiftUI wrapper carries focus, selected tool/layer and revision callbacks."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/InkEditorView.swift", "Sources/FitScrollPosition.swift", "Sources/HeldPullGate.swift", "Sources/EditorTools.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InkEditorView.swift "Sources/InkEditorView.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/FitScrollPosition.swift "Sources/FitScrollPosition.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/HeldPullGate.swift "Sources/HeldPullGate.swift"
+      }
+      files = subsystem "Folder permission and coordinated IO" {
+        #owned
+        description "NotesRootAccess owns security-scoped URL access, persisted root bookmarks and NSFilePresenter lifecycle, adopts provider moves, performs coordinated metadata listings/reads/writes and moves. Content reads may run off the main thread while the provider materializes them."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/NotebookStorage.swift", "Sources/NotesFolderPicker.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotesFolderPicker.swift "Sources/NotesFolderPicker.swift"
+      }
+      catalog = subsystem "Library sidecars and reusable content" {
+        #owned
+        description "NotebookStorage implements recursive library views, metadata updates and path remapping, folders/trash, .library.json tags/details/favorites/new-note presets, pen JSON, .templates, clipping notebook and thumbnail memory/disk caches. Rendering goes through EngineDocument."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/NotebookStorage.swift", "Sources/PenSettings.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/PenSettings.swift "Sources/PenSettings.swift"
+      }
+      recovery = subsystem "Recovery checkpoints and conflict resolution" {
+        #owned
+        description "Before writes, records base bytes and pending changes under Application Support with root/notebook identities. Save compares current/base/target bytes under file coordination, writes safe changes, preserves conflicting writes as named copies and retains conflicting deletions. Review unifies named provider copies, NSFileVersion and local-delete conflicts; resolution rechecks bytes and supports page duplication for keep-both."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/NotebookStorage.swift", "Sources/OpenNotesState.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/OpenNotesState.swift "Sources/OpenNotesState.swift"
+      }
+      exchange = subsystem "Native imports, export and links" {
+        #owned
+        description "PDFKit rasterizes each imported PDF page to PNG with crop/rotation-aware dimensions; ContentView saves incrementally as pages arrive. ImageIO preserves upright PNG/JPEG or normalizes other images into SVG embedding. NotebookLinks resolves relative notebook/page/bookmark destinations; export uses engine PDF and native sharing."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/PDFImportPicker.swift", "Sources/ImageImport.swift", "Sources/NotebookLinks.swift", "Sources/PDFExportSheet.swift", "Sources/ActivityShareSheet.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/PDFImportPicker.swift "Sources/PDFImportPicker.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ImageImport.swift "Sources/ImageImport.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookLinks.swift "Sources/NotebookLinks.swift"
+      }
+      figures = subsystem "Bundled figure generator and editor" {
+        #owned
+        description "A hidden WKWebView loads the FreeTikZ generator and returns scene/source for explicit capture. FigureEditorSheet serves a bundled editor through mathnotes://tikz-editor, bridges load/change/autosave/save messages and persists source drafts. The scheme handler checks host, standardized bundle-root containment and allowed file types."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/FigureTikZRuntime.swift", "Sources/FigureEditorSheet.swift", "Resources/TikZRuntime/generator.html"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/FigureTikZRuntime.swift "Sources/FigureTikZRuntime.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/FigureEditorSheet.swift "Sources/FigureEditorSheet.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Resources/TikZRuntime/generator.html "Resources/TikZRuntime/generator.html"
+      }
+      diagnostics = subsystem "Crash and input diagnostics" {
+        #owned
+        description "KSCrash records crash/hang/termination reports; startup exposes prior failure and can defer automatic root reconnection. InputTrace instruments UIWindow and gesture-state transitions, memory warnings and main-thread latency; Log routes subsystem diagnostics. A UI can share reports or open a prefilled issue page."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/CrashReporting.swift", "Sources/InputTrace.swift", "Sources/Log.swift", "Sources/PreviousFailureSheet.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/CrashReporting.swift "Sources/CrashReporting.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InputTrace.swift "Sources/InputTrace.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/Log.swift "Sources/Log.swift"
+      }
+      library = subsystem "Library and editing sheets" {
+        #owned
+        description "Native library views implement folder/note creation, sorting/search/favorites/tags/details, covers and trash controls. Feature sheets edit pages/paper/layers/pens/text, choose links/bookmarks/clippings, review conflicts and select PDF exports. Theme/layout helpers keep these native controls consistent."
+        technology "Swift"
+        metadata {
+          sourcePaths ["Sources/NativeLibraryView.swift", "Sources/NewNoteSheet.swift", "Sources/LayersSheet.swift", "Sources/ConflictReviewSheet.swift", "Sources/ClippingsSheet.swift"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NativeLibraryView.swift "Sources/NativeLibraryView.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NewNoteSheet.swift "Sources/NewNoteSheet.swift"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/LayersSheet.swift "Sources/LayersSheet.swift"
+      }
+    }
+    web = application "Browser application" {
+      #owned
+      description "Flutter presentation plus TypeScript platform/WASM adapters, all in the browser origin."
+      technology "Dart/TypeScript"
+      metadata {
+        sourcePaths ["hosts/web/flutter/lib/main.dart", "hosts/web/src/flutter.ts"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/main.dart "hosts/web/flutter/lib/main.dart"
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/flutter.ts "hosts/web/src/flutter.ts"
+      bridge = subsystem "Dart/TypeScript host contract" {
+        #owned
+        description "Typed Dart JS interop invokes window.mathNotes. The bridge composes file/library/pen/conflict/import/export APIs, mounts canvases after DOM attachment and converts original browser events, indexed by Flutter timestamps, into engine samples. Checks secure context/folder-picker support."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/flutter.ts", "hosts/web/flutter/lib/host.dart", "hosts/web/src/window.d.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/flutter.ts "hosts/web/src/flutter.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/host.dart "hosts/web/flutter/lib/host.dart"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/window.d.ts "hosts/web/src/window.d.ts"
+      }
+      files = subsystem "Browser folder access and coordination" {
+        #owned
+        description "File System Access handles are stored in IndexedDB and require read/write permission or renewed user gesture. FileSystemObserver follows external changes. navigator.locks serializes origin-local mutations/shared reads; file writers close after replacement and template storage occurs when first used. OPFS is an explicit test-root mode."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/storage/folder.ts", "hosts/web/flutter/lib/data/notes_folder.dart"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/folder.ts "hosts/web/src/storage/folder.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/data/notes_folder.dart "hosts/web/flutter/lib/data/notes_folder.dart"
+      }
+      saving = subsystem "Notebook persistence and recovery" {
+        #owned
+        description "Open loads notebook/page/assets and overlays any unique matching IndexedDB recovery record. Saver captures engine dirty files into a pending map, checkpoints changes plus base bytes, serializes saves/retries, compares external bytes and preserves conflicting writes. Saved/pending/recoverable/saving/error state reaches Flutter."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/editor/notebook.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/notebook.ts "hosts/web/src/editor/notebook.ts"
+      }
+      conflicts = subsystem "Provider-copy review" {
+        #owned
+        description "Recognizes unlisted page/notebook/asset copies by filename, labels known providers, builds temporary engine documents for previews and rechecks compared bytes before keep-original/copy/both actions. Page keep-both imports another page; resolution coordinates file writes and pending saver changes."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/storage/conflicts.ts", "hosts/web/flutter/lib/conflict_sheet.dart"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/conflicts.ts "hosts/web/src/storage/conflicts.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/conflict_sheet.dart "hosts/web/flutter/lib/conflict_sheet.dart"
+      }
+      catalog = subsystem "Library metadata, previews and clippings" {
+        #owned
+        description "Scans directories for notebook.json, ignores administrative dot directories, computes modification/conflict counts and manages folder moves/trash. Sidecar metadata, pen presets, thumbnails and the clipping notebook use the same selected root and engine-rendered previews."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/storage/library.ts", "hosts/web/src/storage/metadata.ts", "hosts/web/src/storage/thumbnails.ts", "hosts/web/src/storage/pens.ts", "hosts/web/src/editor/clippings.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/library.ts "hosts/web/src/storage/library.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/metadata.ts "hosts/web/src/storage/metadata.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/thumbnails.ts "hosts/web/src/storage/thumbnails.ts"
+      }
+      exchange = subsystem "PDF/image and figure exchange" {
+        #owned
+        description "MuPDF worker parses and rasterizes PDF pages for incremental notebook import. The bridge downloads/shares engine PDF and inserts selected images through SVG clipboard transport. FreeTikZ transforms captured scenes to TikZ; the same-origin iframe editor persists source drafts through a source/origin-checked message listener."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/editor/pdf.ts", "hosts/web/src/editor/pdf.worker.ts", "hosts/web/src/editor/figure-editor.ts", "hosts/web/src/flutter.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/pdf.ts "hosts/web/src/editor/pdf.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/pdf.worker.ts "hosts/web/src/editor/pdf.worker.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/figure-editor.ts "hosts/web/src/editor/figure-editor.ts"
+      }
+      engine_adapter = subsystem "WASM memory and canvas adapter" {
+        #owned
+        description "Loads the generated Emscripten factory, checks/calls exported C functions and copies buffer results into JS values. Encodes input/tool structures in WASM memory, refreshes heap views and owns document/canvas lifetime."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/engine/engine.ts", "hosts/web/src/engine/load.ts"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/engine/engine.ts "hosts/web/src/engine/engine.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/engine/load.ts "hosts/web/src/engine/load.ts"
+      }
+      input = subsystem "Browser gestures and samples" {
+        #owned
+        description "Pointer adapter expands coalesced/predicted samples and capability flags; Flutter input distinguishes pen, finger drawing, palm rejection, multitouch taps, scrolling and zoom. The bridge consumes each native event once and cancels finger strokes when multitouch takes ownership."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/src/input/pointer.ts", "hosts/web/flutter/lib/ui/editor/editor_input.dart", "hosts/web/flutter/lib/ui/editor/editor_screen.dart"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/input/pointer.ts "hosts/web/src/input/pointer.ts"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/ui/editor/editor_input.dart "hosts/web/flutter/lib/ui/editor/editor_input.dart"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/ui/editor/editor_screen.dart "hosts/web/flutter/lib/ui/editor/editor_screen.dart"
+      }
+      workspace = subsystem "Flutter workspace and feature state" {
+        #owned
+        description "Provider-backed folder/open-note/library/tools models drive Cupertino library and workspace views, tabs/splits, linked viewports, tool/paper/layer/text controls and conflict/import/export dialogs. OpenNotes saves before transitions and frees canvases before shared documents; captures constrain switching/closing."
+        technology "Dart/TypeScript"
+        metadata {
+          sourcePaths ["hosts/web/flutter/lib/main.dart", "hosts/web/flutter/lib/data/open_notes.dart", "hosts/web/flutter/lib/ui/workspace/workspace_screen.dart", "hosts/web/flutter/lib/ui/editor/editor_view_model.dart", "hosts/web/flutter/lib/ui/library/library_view_model.dart"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/main.dart "hosts/web/flutter/lib/main.dart"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/data/open_notes.dart "hosts/web/flutter/lib/data/open_notes.dart"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/ui/workspace/workspace_screen.dart "hosts/web/flutter/lib/ui/workspace/workspace_screen.dart"
+      }
+    }
+    engineering = subsystem "Build, deployment and verification" {
+      #owned
+      description "Build definitions pin external native dependencies, cross-compile the engine, generate host artifacts and run native/browser compatibility suites. These are separate from notebook runtime operations."
+      technology "C++/build tooling"
+      metadata {
+        sourcePaths ["core/CMakeLists.txt", "project.yml", "justfile", ".github/workflows/engine.yml"]
+        ownership "Repository-maintained implementation in inspected tree"
+      }
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/CMakeLists.txt "core/CMakeLists.txt"
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/project.yml "project.yml"
+      link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/justfile "justfile"
+      tests = subsystem "Cross-host and engine verification" {
+        #owned
+        description "C++ tests cover document editing, history, serialization, input, selection/reflow, rendering and PDF; Node/WASM and WebGL/browser suites compare behavior and golden outputs. XCTest/Hammer exercises storage, lifecycle and UI/gesture workflows. Fixture tools generate Google Ink outlines/traces, notebooks/templates and timeline diagnostics."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/tests/test_ink.cpp", "core/tests/test_space.cpp", "core/tests/webgl/webgl.spec.mjs", "AppTests/CrossHostNotebookCompatibilityTests.swift", "hosts/web/e2e/flutter.spec.ts", "core/tools/ink-host/fixtures.cpp", "scripts/stroke-timeline.py"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/tests/test_ink.cpp "core/tests/test_ink.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/tests/test_space.cpp "core/tests/test_space.cpp"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/tests/webgl/webgl.spec.mjs "core/tests/webgl/webgl.spec.mjs"
+      }
+      native = subsystem "Native dependency and iOS build" {
+        #owned
+        description "CMake/vcpkg overlays select C++ dependencies and Google Ink source components, embed fonts and build Metal/WebGL variants. Scripts package an xcframework; XcodeGen project builds app/tests and CI distributes iOS artifacts/SideStore metadata. Ports contain build patches rather than the external libraries themselves."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["core/CMakeLists.txt", "core/third_party/ink.cmake", "core/cmake/Skia.cmake", "project.yml", ".github/workflows/ios.yml"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/CMakeLists.txt "core/CMakeLists.txt"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/third_party/ink.cmake "core/third_party/ink.cmake"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/cmake/Skia.cmake "core/cmake/Skia.cmake"
+      }
+      web = subsystem "Web bundle and offline distribution" {
+        #owned
+        description "Vite packages the TypeScript bridge; Flutter builds presentation. build-tikz fetches exact TikZ editor/embed/FreeTikZ revisions and bundles the editor and optional iPad generator. Workbox generates revisioned precaching; nginx serves the static deployment. CI combines downloaded WASM with browser suites."
+        technology "C++/build tooling"
+        metadata {
+          sourcePaths ["hosts/web/build-tikz.mjs", "hosts/web/flutter-cache.mjs", "hosts/web/vite.flutter.config.ts", "hosts/web/deploy/nginx-math-notes.conf", ".github/workflows/web.yml"]
+          ownership "Repository-maintained implementation in inspected tree"
+        }
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/build-tikz.mjs "hosts/web/build-tikz.mjs"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter-cache.mjs "hosts/web/flutter-cache.mjs"
+        link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/vite.flutter.config.ts "hosts/web/vite.flutter.config.ts"
+      }
+    }
+  }
+  ink_skia = library "Google Ink and Skia" {
+    #external
+    description "External stroke geometry, brush modeling, GPU/raster drawing, paragraph shaping and PDF implementation selected by build definitions."
+    technology "C++ libraries"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  platform = externalService "iPadOS and browser platform" {
+    #external
+    description "UIKit/SwiftUI/Metal/WebKit/FileProvider/PDFKit on iPad; Flutter, WebGL, File System Access, IndexedDB, Web Locks and workers in the browser."
+    technology "Platform APIs"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  figure_tools = library "FreeTikZ and bundled TikZ editor" {
+    #external
+    description "External scene-to-TikZ generator and pinned browser editor/embed implementation; repository supplies host adapters and bundle assembly."
+    technology "JavaScript/browser libraries"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  files = datastore "User notebook tree" {
+    #external
+    description "Selected folder: notebook.json, pages/*.svg, assets, .library.json, pen presets, templates, trash and clipping notebook. External sync clients may change these files."
+    technology "Filesystem/document provider"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  recovery_store = datastore "Host-local recovery state" {
+    #external
+    description "iPad Application Support recovery/checkpoint/cache files and saved URL bookmarks; browser IndexedDB handles/recovery and localStorage device preferences."
+    technology "Application storage"
+    metadata {
+      ownership "External dependency; implementation is outside this repository"
+    }
+  }
+  project.ipad.workspace -> project.ipad.adapter "opens shared engine documents" {
+    metadata { evidence ["Sources/ContentView.swift:makeOpenSession", "Sources/EngineDocument.swift"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:makeOpenSession"
+  }
+  project.ipad.workspace -> project.ipad.editor "binds editor state and mutation callbacks" {
+    metadata { evidence ["Sources/ContentView.swift:NotebookEditorPane"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:NotebookEditorPane"
+  }
+  project.ipad.workspace -> project.ipad.files "restores root and saves sessions" {
+    metadata { evidence ["Sources/ContentView.swift:saveSession, installRoot"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:saveSession, installRoot"
+  }
+  project.ipad.workspace -> project.ipad.recovery "checkpoints and reviews external changes" {
+    metadata { evidence ["Sources/ContentView.swift:prepareConflicts", "Sources/OpenNotesState.swift:scheduleAutosave"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:prepareConflicts"
+  }
+  project.ipad.editor -> project.ipad.input "configures canvas/tool/view and receives committed edits" {
+    metadata { evidence ["Sources/InkEditorView.swift:applyHostState"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InkEditorView.swift "Sources/InkEditorView.swift:applyHostState"
+  }
+  project.ipad.input -> project.engine.abi "sends samples, estimate updates and renders Metal canvas" {
+    metadata { evidence ["Sources/InkCanvasView.swift:sendPencilTouches, render"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InkCanvasView.swift "Sources/InkCanvasView.swift:sendPencilTouches, render"
+  }
+  project.ipad.adapter -> project.engine.abi "owns document handles and calls C operations" {
+    metadata { evidence ["Sources/EngineDocument.swift"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/EngineDocument.swift "Sources/EngineDocument.swift"
+  }
+  project.ipad.files -> files "coordinates reads/writes and provider moves" {
+    metadata { evidence ["Sources/NotebookStorage.swift:coordinatedRead, coordinatedWrite"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift:coordinatedRead, coordinatedWrite"
+  }
+  project.ipad.catalog -> project.ipad.files "reads/writes library sidecars under coordination" {
+    metadata { evidence ["Sources/NotebookStorage.swift:savePenLibrary, saveNewNoteDraft"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift:savePenLibrary, saveNewNoteDraft"
+  }
+  project.ipad.catalog -> project.ipad.adapter "renders covers and clipping previews" {
+    metadata { evidence ["Sources/NotebookStorage.swift:thumbnail, clippingPreviews"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift:thumbnail, clippingPreviews"
+  }
+  project.ipad.recovery -> recovery_store "atomically persists identities/base/pending changes" {
+    metadata { evidence ["Sources/NotebookStorage.swift:writeRecovery"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift:writeRecovery"
+  }
+  project.ipad.recovery -> project.ipad.files "compares and publishes safe changes and conflict copies" {
+    metadata { evidence ["Sources/NotebookStorage.swift:save, resolveConflict"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/NotebookStorage.swift "Sources/NotebookStorage.swift:save, resolveConflict"
+  }
+  project.ipad.exchange -> project.ipad.adapter "inserts rasterized PDF/image pages and exports PDF" {
+    metadata { evidence ["Sources/ContentView.swift:importPDF", "Sources/ImageImport.swift"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:importPDF"
+  }
+  project.ipad.figures -> figure_tools "generates capture source and hosts editor message protocol" {
+    metadata { evidence ["Sources/FigureTikZRuntime.swift", "Sources/FigureEditorSheet.swift"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/FigureTikZRuntime.swift "Sources/FigureTikZRuntime.swift"
+  }
+  project.ipad.editor -> project.ipad.figures "completes explicit captured figure" {
+    metadata { evidence ["Sources/InkEditorView.swift"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/InkEditorView.swift "Sources/InkEditorView.swift"
+  }
+  project.ipad.figures -> project.ipad.adapter "persists returned source as figure draft" {
+    metadata { evidence ["Sources/ContentView.swift:updateFigureDraft"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/ContentView.swift "Sources/ContentView.swift:updateFigureDraft"
+  }
+  project.ipad.workspace -> project.ipad.diagnostics "checks previous failure and installs reporting" {
+    metadata { evidence ["Sources/MathNotesApp.swift", "Sources/ContentView.swift:restoreSavedRoot"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/Sources/MathNotesApp.swift "Sources/MathNotesApp.swift"
+  }
+  project.web.workspace -> project.web.bridge "invokes typed host operations" {
+    metadata { evidence ["hosts/web/flutter/lib/host.dart", "hosts/web/flutter/lib/data/notes_folder.dart"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/host.dart "hosts/web/flutter/lib/host.dart"
+  }
+  project.web.bridge -> project.web.engine_adapter "mounts WASM canvas and forwards document operations" {
+    metadata { evidence ["hosts/web/src/flutter.ts:mountCanvas"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/flutter.ts "hosts/web/src/flutter.ts:mountCanvas"
+  }
+  project.web.bridge -> project.web.input "converts captured browser pointer batches" {
+    metadata { evidence ["hosts/web/src/flutter.ts:acceptPen"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/flutter.ts "hosts/web/src/flutter.ts:acceptPen"
+  }
+  project.web.engine_adapter -> project.engine.abi "encodes arguments and calls exported C symbols" {
+    metadata { evidence ["hosts/web/src/engine/engine.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/engine/engine.ts "hosts/web/src/engine/engine.ts"
+  }
+  project.web.workspace -> project.web.saving "saves before transitions and follows save state" {
+    metadata { evidence ["hosts/web/flutter/lib/data/open_notes.dart", "hosts/web/flutter/lib/ui/editor/editor_view_model.dart"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/flutter/lib/data/open_notes.dart "hosts/web/flutter/lib/data/open_notes.dart"
+  }
+  project.web.saving -> project.web.files "serializes notebook reads/writes with Web Locks" {
+    metadata { evidence ["hosts/web/src/editor/notebook.ts:openNotebook, save"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/notebook.ts "hosts/web/src/editor/notebook.ts:openNotebook, save"
+  }
+  project.web.saving -> recovery_store "stores pending/base bytes and directory identity" {
+    metadata { evidence ["hosts/web/src/editor/notebook.ts:checkpoint"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/notebook.ts "hosts/web/src/editor/notebook.ts:checkpoint"
+  }
+  project.web.files -> files "reads/writes user-granted directory handles" {
+    metadata { evidence ["hosts/web/src/storage/folder.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/folder.ts "hosts/web/src/storage/folder.ts"
+  }
+  project.web.catalog -> project.web.files "uses common root/file writers for metadata and content" {
+    metadata { evidence ["hosts/web/src/storage/metadata.ts", "hosts/web/src/editor/clippings.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/metadata.ts "hosts/web/src/storage/metadata.ts"
+  }
+  project.web.catalog -> project.web.conflicts "counts unlisted provider-copy candidates" {
+    metadata { evidence ["hosts/web/src/storage/library.ts:readNote"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/library.ts "hosts/web/src/storage/library.ts:readNote"
+  }
+  project.web.conflicts -> project.web.saving "settles pending bytes after explicit resolution" {
+    metadata { evidence ["hosts/web/src/storage/conflicts.ts:resolveConflict"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/conflicts.ts "hosts/web/src/storage/conflicts.ts:resolveConflict"
+  }
+  project.web.conflicts -> project.web.engine_adapter "loads alternate versions for previews/page import" {
+    metadata { evidence ["hosts/web/src/storage/conflicts.ts:load"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/storage/conflicts.ts "hosts/web/src/storage/conflicts.ts:load"
+  }
+  project.web.exchange -> project.web.engine_adapter "imports page images and exports shared-engine PDF" {
+    metadata { evidence ["hosts/web/src/editor/pdf.ts", "hosts/web/src/flutter.ts:exportPdf"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/pdf.ts "hosts/web/src/editor/pdf.ts"
+  }
+  project.web.exchange -> figure_tools "generates TikZ and exchanges iframe draft messages" {
+    metadata { evidence ["hosts/web/src/flutter.ts:finishFigure", "hosts/web/src/editor/figure-editor.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/flutter.ts "hosts/web/src/flutter.ts:finishFigure"
+  }
+  project.web.exchange -> project.web.saving "schedules/saves imported content and figure drafts" {
+    metadata { evidence ["hosts/web/src/editor/figure-editor.ts:accept", "hosts/web/src/editor/pdf.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/src/editor/figure-editor.ts "hosts/web/src/editor/figure-editor.ts:accept"
+  }
+  project.engine.abi -> project.engine.document "dispatches page/layer/history operations" {
+    metadata { evidence ["core/src/ink.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp"
+  }
+  project.engine.abi -> project.engine.format "loads and emits notebook files" {
+    metadata { evidence ["core/src/ink.cpp:ink_document_load_notebook, ink_document_dirty_files"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp:ink_document_load_notebook, ink_document_dirty_files"
+  }
+  project.engine.ink -> project.engine.document "commits finished/erased strokes to immutable history" {
+    metadata { evidence ["core/src/editor/editor.cpp", "core/src/editor/erase.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/editor.cpp "core/src/editor/editor.cpp"
+  }
+  project.engine.ink -> ink_skia "models brush strokes and computes outlines" {
+    metadata { evidence ["core/src/editor/editor.cpp:MakeBrush", "core/src/strokes/outline.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/editor.cpp "core/src/editor/editor.cpp:MakeBrush"
+  }
+  project.engine.selection -> project.engine.reflow "runs insert-space gesture and commits result" {
+    metadata { evidence ["core/src/editor/select.cpp:FinishSelect"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/select.cpp "core/src/editor/select.cpp:FinishSelect"
+  }
+  project.engine.selection -> project.engine.document "commits transformed/grouped/pasted elements" {
+    metadata { evidence ["core/src/editor/select.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/editor/select.cpp "core/src/editor/select.cpp"
+  }
+  project.engine.selection -> project.engine.format "imports and emits clipboard SVG" {
+    metadata { evidence ["core/src/selection/selection.cpp:ClipboardSvg, ReadClipboard"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/selection/selection.cpp "core/src/selection/selection.cpp:ClipboardSvg, ReadClipboard"
+  }
+  project.engine.figures -> project.engine.document "stores group and navigation references" {
+    metadata { evidence ["core/src/document/figures.cpp", "core/src/document/navigation.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/document/figures.cpp "core/src/document/figures.cpp"
+  }
+  project.engine.abi -> project.engine.figures "extracts scene and commits asset-backed captured figure" {
+    metadata { evidence ["core/src/ink.cpp:ink_canvas_figure_scene, ink_canvas_figure_complete"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp:ink_canvas_figure_scene, ink_canvas_figure_complete"
+  }
+  project.engine.abi -> project.engine.render "updates dirty regions and draws live/selection overlays" {
+    metadata { evidence ["core/src/ink.cpp:ink_render"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp:ink_render"
+  }
+  project.engine.render -> project.engine.document "compares snapshots and draws arranged pages" {
+    metadata { evidence ["core/src/render/renderer.cpp:Update"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/renderer.cpp "core/src/render/renderer.cpp:Update"
+  }
+  project.engine.render -> ink_skia "uses Skia cache surfaces and SkParagraph/ICU" {
+    metadata { evidence ["core/src/render/renderer.cpp", "core/src/render/text_layout.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/renderer.cpp "core/src/render/renderer.cpp"
+  }
+  project.engine.abi -> project.engine.surfaces "attaches canvas surface and presents frames" {
+    metadata { evidence ["core/src/ink.cpp:AttachSurface, ink_render"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/ink.cpp "core/src/ink.cpp:AttachSurface, ink_render"
+  }
+  project.engine.pdf -> project.engine.render "draws selected pages and attaches link annotations" {
+    metadata { evidence ["core/src/export/pdf.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/export/pdf.cpp "core/src/export/pdf.cpp"
+  }
+  project.engine.surfaces -> platform "wraps host Metal/WebGL framebuffer" {
+    metadata { evidence ["core/src/render/metal_surface.mm", "core/src/render/webgl_surface.cpp"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/src/render/metal_surface.mm "core/src/render/metal_surface.mm"
+  }
+  project.engineering.native -> ink_skia "fetches/builds selected native dependencies" {
+    metadata { evidence ["core/CMakeLists.txt", "core/third_party/ink.cmake", "core/cmake/Skia.cmake"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/CMakeLists.txt "core/CMakeLists.txt"
+  }
+  project.engineering.web -> figure_tools "fetches pinned sources and builds host bundles" {
+    metadata { evidence ["hosts/web/build-tikz.mjs"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/hosts/web/build-tikz.mjs "hosts/web/build-tikz.mjs"
+  }
+  project.engineering.tests -> project.engine.abi "checks shared native/WASM editing and serialization contract" {
+    metadata { evidence ["core/tests/test_ink.cpp", "AppTests/InkEngineTests.swift", "hosts/web/src/engine/engine.test.ts"] }
+    link https://github.com/dzackgarza/math-notes-app/blob/4ccecfb7f5a62ff107cf8a3af39d481765374b5b/core/tests/test_ink.cpp "core/tests/test_ink.cpp"
+  }
+}
+
+views {
+  view index {
+    title "Repository and external boundaries"
+    include project, ink_skia, platform, figure_tools, files, recovery_store
+    autoLayout TopBottom
+  }
+  view subsystems of project {
+    title "Major subsystems"
+    include project.engine, project.ipad, project.web, project.engineering
+    autoLayout TopBottom
+  }
+  view shared_engine {
+    title "Shared editing and rendering"
+    include project.engine.abi, project.engine.document, project.engine.format, project.engine.ink, project.engine.selection, project.engine.reflow, project.engine.figures, project.engine.render, project.engine.surfaces, project.engine.pdf, ink_skia
+    autoLayout TopBottom
+  }
+  view native_host {
+    title "iPad workspace and storage"
+    include project.ipad.workspace, project.ipad.editor, project.ipad.input, project.ipad.adapter, project.ipad.files, project.ipad.catalog, project.ipad.recovery, project.ipad.exchange, files, recovery_store
+    autoLayout TopBottom
+  }
+  view web_host {
+    title "Flutter, WASM and browser files"
+    include project.web.workspace, project.web.bridge, project.web.engine_adapter, project.web.input, project.web.files, project.web.saving, project.web.conflicts, project.web.catalog, project.web.exchange, files, recovery_store
+    autoLayout TopBottom
+  }
+  view figures {
+    title "Captured figure and editor boundaries"
+    include project.engine.figures, project.ipad.editor, project.ipad.figures, project.web.exchange, project.web.saving, figure_tools, project.engineering.web
+    autoLayout TopBottom
+  }
+}

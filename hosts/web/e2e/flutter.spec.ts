@@ -50,6 +50,12 @@ async function beginTestNote(page: Page, title: string, notebook = "Test Noteboo
   await enterText(page.getByRole("textbox", { name: "Title", exact: true }), title);
 }
 
+// A push runs the workflows tagged @push: the lecture and research sessions
+// (lecture.spec.ts, research.spec.ts) go through the editor's tools, the library,
+// a reload, a conflict and the export once, and two short ones here cover a folder
+// from the picker and an address that is not secure. The daily run takes every
+// workflow, which adds the variants: each paper, size, mode and way of input.
+
 test("Flutter creation sheets close on Escape and ask before they discard a change", async ({ page }) => {
   await page.goto("?root=opfs");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -228,7 +234,7 @@ function opfsFiles(page: Page): Promise<Record<string, string>> {
   });
 }
 
-test("Flutter attaches a chosen notes folder, lists its notebook and note, and changes nothing in it", async ({ page }) => {
+test("Flutter attaches a chosen notes folder, lists its notebook and note, and changes nothing in it", { tag: "@push" }, async ({ page }) => {
   test.setTimeout(60_000);
   const fixture = await filesUnder(fileURLToPath(new URL("../../../tests/documents/full", import.meta.url)));
   // A notebook (folder) holding one note, as the library lists them.
@@ -3409,7 +3415,7 @@ function lanAddress(deployment: string): string {
   return url.href;
 }
 
-test("Flutter at a LAN address says the address is not secure and names the localhost address", async ({ page, baseURL }, info) => {
+test("Flutter at a LAN address says the address is not secure and names the localhost address", { tag: "@push" }, async ({ page, baseURL }, info) => {
   test.setTimeout(60_000);
   if (!baseURL) throw new Error("The Playwright configuration has no baseURL");
   await page.goto(lanAddress(baseURL));

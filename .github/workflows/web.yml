@@ -1,5 +1,4 @@
 name: Web app
-# Called by engine.yml with the engine module it built (artifact engine-module).
 on:
   workflow_call:
 jobs:
@@ -15,16 +14,19 @@ jobs:
         with:
           name: engine-module
           path: hosts/web/src/engine/wasm
+      - uses: actions/download-artifact@v8
+        with:
+          name: flutter-app
+          path: hosts/web/flutter/build/web
       - uses: oven-sh/setup-bun@v2
       - name: Install
         run: |
-          bun install --frozen-lockfile
+          bun update @dzackgarza/freetikz
           bunx playwright install --with-deps chromium
       - uses: extractions/setup-just@v4
-      - name: Build Flutter host
+      - name: Add the engine bridge to the Flutter app
         working-directory: .
-        run: just _flutter-host
-      # The deployment: `just web-fetch` copies it to this machine's nginx.
+        run: just _flutter-bridge
       - uses: actions/upload-artifact@v7
         with:
           name: web-app
@@ -32,8 +34,6 @@ jobs:
           if-no-files-found: error
       - name: Vitest Browser Mode in Chromium
         run: bunx vitest run
-  # The Playwright workflows, in shards that each deploy the web app to their
-  # own nginx.
   workflows:
     needs: web
     runs-on: ubuntu-24.04
@@ -41,7 +41,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        # A push runs the workflows tagged @push in one job; see e2e/flutter.spec.ts.
+        shard: ${{ fromJSON(contains(fromJSON('["push","pull_request"]'), github.event_name) && '[1]' || '[1,2,3,4,5,6,7,8]') }}
     defaults:
       run:
         working-directory: hosts/web
@@ -54,7 +55,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install
         run: |
-          bun install --frozen-lockfile
+          bun update @dzackgarza/freetikz
           bunx playwright install --with-deps chromium
       - name: Deploy to nginx
         run: |
@@ -66,7 +67,9 @@ jobs:
           sudo nginx -t
           sudo systemctl restart nginx
       - name: Playwright against the deployment
-        run: bunx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        run: >-
+          bunx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          ${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && '--grep @push' || '' }}
       - name: Browser failure evidence
         if: failure()
         uses: actions/upload-artifact@v7

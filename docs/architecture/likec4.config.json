@@ -1,0 +1,8 @@
+{
+  "$schema": "https://likec4.dev/schemas/config.json",
+  "name": "math-notes-app",
+  "title": "Math Notes architecture",
+  "metadata": {
+    "description": "Source-derived semantic architecture at 4ccecfb7f5a62ff107cf8a3af39d481765374b5b"
+  }
+}

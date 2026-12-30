@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { pngPixels, goToPage } from "./workflow-actions.ts";
 
-test("Flutter research session: layers, clippings, bookmarks, links between notes, split view, reload, and export", async ({ desktop }, info) => {
+test("Flutter research session: layers, clippings, bookmarks, links between notes, split view, reload, and export", { tag: "@push" }, async ({ desktop }, info) => {
   test.setTimeout(600_000);
   const page = desktop.page;
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });

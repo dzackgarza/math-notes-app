@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-test("Flutter lecture session: every core tool on one note, pages, a PDF beside it, reload, library, a sync conflict, and export", async ({ desktop }, info) => {
+test("Flutter lecture session: every core tool on one note, pages, a PDF beside it, reload, library, a sync conflict, and export", { tag: "@push" }, async ({ desktop }, info) => {
   test.setTimeout(900_000);
   const page = desktop.page;
   const context = page.context();
