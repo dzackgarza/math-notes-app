@@ -264,7 +264,8 @@ test("Flutter research session: layers, clippings, bookmarks, links between note
   await page.mouse.wheel(0, 1000);
   await frames(page);
   await shot("proofs-clipping-visible");
-  await page.mouse.click(1160, 780);
+  const last = await boxOf(button("Insert clipping 5"));
+  await page.mouse.click(last.x + last.width / 2, last.y + last.height / 2);
   await expect.poll(async () => (await storedNote(page, desktop.notes, proofs)).pages[0].groups.flatMap((group) => group.strokes).length, { timeout: 15_000 }).toBe(lectureStrokes.length);
   await button("Clippings").click();
   let other = await saved(proofs);
@@ -273,7 +274,8 @@ test("Flutter research session: layers, clippings, bookmarks, links between note
   for (const { id } of pasted) expect(lectureStrokes.map((s) => s.id)).not.toContain(id);
 
   // The pasted ink stays selected, and links to the bookmark in Lecture.
-  const outline = await pixelBounds(page, { x: Math.round(box.x), y: Math.round(box.y), width: Math.floor(box.width), height: Math.floor(box.height) }, isOutline);
+  // Only the page: the chosen tool in the rail has the outline's color.
+  const outline = await pixelBounds(page, { x: Math.round(sheet.x), y: Math.round(sheet.y), width: Math.floor(sheet.width), height: Math.floor(sheet.height) }, isOutline);
   const pastedCenter = { x: (outline.left + outline.right) / 2, y: (outline.top + outline.bottom) / 2 };
   await button("Link selected content").click();
   await button("Another notebook").click();

@@ -148,5 +148,5 @@ test("Editor preferences: the last note reopens and the undo dial uses its chose
     return false;
   })).toBe(false);
   await page.reload();
-  await expect(page.getByRole("group", { name: /The last note is unavailable/ })).toBeVisible();
+  await expect(page.getByRole("alert", { name: /The last note is unavailable/ })).toBeVisible();
 });

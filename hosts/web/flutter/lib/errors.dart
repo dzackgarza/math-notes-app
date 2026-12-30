@@ -14,6 +14,8 @@ import 'ui/toast.dart';
 // tab strip and the navigation bar, on the surface of the undo toast. The
 // toast's title names the error, so the message drops the type prefix that
 // toString gives JavaScript errors ("TypeError: ") and Dart exceptions.
+final _shown = <OverlaySupportEntry, Object>{};
+
 void showError(Object error, [StackTrace? stack]) {
   web.console.error('$error${stack == null ? '' : '\n$stack'}'.toJS);
   final message = error.toString().replaceFirst(
@@ -59,4 +61,13 @@ void showError(Object error, [StackTrace? stack]) {
       ],
     ),
   );
+  _shown[toast] = error;
+  toast.dismissed.whenComplete(() => _shown.remove(toast));
+}
+
+// Closes the toasts of the errors that `matches`, once the user is at the
+// place that settles them.
+void closeErrors(bool Function(Object error) matches) {
+  for (final MapEntry(key: toast, value: error) in _shown.entries.toList())
+    if (matches(error)) toast.dismiss();
 }

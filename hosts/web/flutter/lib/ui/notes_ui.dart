@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../conflict_sheet.dart';
 import '../data/notes_folder.dart';
 import '../data/open_notes.dart';
+import '../errors.dart';
 import '../host.dart' as native;
 import '../note_thumbnail.dart';
 import 'modal.dart';
@@ -273,6 +274,12 @@ Future<void> reviewConflicts(
     if (!error.instanceof(native.host.externalChangesError)) rethrow;
     conflicts = await folder.conflicts(note.dir);
   }
+  // The error asked for this comparison, and its toast would cover the choices.
+  closeErrors(
+    (error) =>
+        error is JSObject &&
+        error.instanceof(native.host.externalChangesError),
+  );
   var changed = false;
   while (conflicts.isNotEmpty && context.mounted) {
     final conflict = conflicts.first;

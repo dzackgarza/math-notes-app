@@ -1,6 +1,6 @@
 # Web daily-use implementation handoff
 
-Date: 2026-09-28. Branch: `write-core-integration`.
+Date: 2026-09-28. Branch: `main`.
 
 ## Next work: phase A, the MVP
 

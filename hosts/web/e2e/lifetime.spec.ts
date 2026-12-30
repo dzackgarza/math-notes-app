@@ -124,7 +124,7 @@ test("writes and revises ten A4 pages, reconnects the real folder, and independe
   const pdf = info.outputPath("ten-page-calculation.pdf");
   await (await download).saveAs(pdf);
   expect(execFileSync("pdfinfo", [pdf], { encoding: "utf8" })).toMatch(/Pages:\s+10/);
-  expect(execFileSync("pdfinfo", ["-f", "1", "-l", "10", pdf], { encoding: "utf8" }).match(/size:\s+595 x 842 pts \(A4\)/g)).toHaveLength(10);
+  expect(execFileSync("pdfinfo", ["-f", "1", "-l", "10", pdf], { encoding: "utf8" }).match(/size:\s+595\.28 x 841\.89 pts \(A4\)/g)).toHaveLength(10);
   for (let n = 1; n <= 10; n++) {
     const prefix = info.outputPath(`pdf-page-${n}`);
     execFileSync("pdftoppm", ["-r", "144", "-png", "-f", String(n), "-l", String(n), "-singlefile", pdf, prefix]);

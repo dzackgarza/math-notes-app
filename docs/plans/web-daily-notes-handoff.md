@@ -30,7 +30,7 @@ issue whose contract also requires iPad.
 ## Starting point and sources
 
 Start from the adopted framework decision at commit `ea78563` on
-`write-core-integration`; inspect the current branch and upstream before
+`main`; inspect the current state and upstream before
 editing. Preserve concurrent work. At handoff, the untracked
 `noteful-customize-pencil.webp` and `noteful-pen-tool.webp` are existing
 user work.

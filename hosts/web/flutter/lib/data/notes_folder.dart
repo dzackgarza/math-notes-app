@@ -74,16 +74,19 @@ class NotesFolder extends ChangeNotifier {
   }
 
   // Reads overlap when the user acts during a read. Only the newest read
-  // replaces the library, so an older read cannot show stale notes.
+  // replaces the library, so an older read cannot show stale notes. An older
+  // read ends with the newest one, so its caller finds the library read.
   int reads = 0;
-  Future<void> refresh() async {
-    final read = ++reads;
+  Future<void>? newest;
+  Future<void> refresh() => newest = _read(++reads);
+
+  Future<void> _read(int read) async {
     final result = await deadline(
       'Reading the notes folder',
       const Duration(seconds: 60),
       native.host.library(root!, engine!).toDart,
     );
-    if (read != reads) return;
+    if (read != reads) return newest;
     library = result;
     notifyListeners();
   }
@@ -305,6 +308,7 @@ class NotesFolder extends ChangeNotifier {
   void dispose() {
     ++connections;
     ++reads;
+    newest = null;
     observer?.disconnect();
     changes?.cancel();
     super.dispose();
