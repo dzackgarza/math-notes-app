@@ -112,7 +112,7 @@ class _FigureEditorState extends State<FigureEditor> {
                   Expanded(child: HtmlElementView(viewType: viewType)),
                   Container(
                     width: 300,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: surface2,
                       border: Border(left: BorderSide(color: separator)),
                     ),
@@ -135,7 +135,7 @@ class _FigureEditorState extends State<FigureEditor> {
                             maxLines: null,
                             decoration: fieldDecoration,
                             padding: const EdgeInsets.all(12),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 13,
                               color: label,
