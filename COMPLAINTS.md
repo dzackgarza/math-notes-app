@@ -405,3 +405,24 @@ There are two ways to fix it:
 
 1. Move document saving onto UIDocument, recommended. Each open notebook becomes a UIDocument subclass whose contents are its dirty files. Edits mark changes, and the system handles autosave, background writes, coordination and conflict versions. The hand-written save, autosave and recovery-checkpoint code is deleted. This changes the storage architecture, so AGENTS.md requires your explicit approval and a written decision before I build it.
 2. Patch inside the current design. Fold the checkpoint into the existing one-second debounce and move its serialization and write off the main thread. It's smaller, but it keeps a hand-built save system that the framework already provides.
+
+# Current interface compared with Goodnotes and Noteful
+
+Yes. The useful lesson from Goodnotes and Noteful is how they make the next action clear, keep related controls together, and show the result in context. We should use those principles within Math Notes’ own visual style.
+
+I compared the deployed library, editor, pen popup, and Pages menu with the iPad captures. The clearest gaps are:
+
+| Priority | Current gap | Better direction |
+| --- | --- | --- |
+| 1 | **Pages opens a long action menu**, then a separate modal overview. This takes the user away from the page. | Use a collapsible left sidebar with Overview, Bookmarks, Outlines, and Layers. Put page actions beside the page they affect. |
+| 2 | **“Add page” has no stated position** and sits beside “Insert page before/after.” | Make the add control offer Before, After, and At end. Show the chosen position before insertion. |
+| 3 | **The pen popup is tidy but its icon-only tabs need interpretation.** The tool rail shows only one color; saved combinations are hidden inside it. | Give settings clear names, keep a live stroke preview, and make saved tool and color combinations quick to reach. |
+| 4 | **The library’s empty state repeats notebook creation**, while creation is a text button at the far right. | Give creation one prominent **+** control with clear notebook and note choices. Use the empty state to explain the first step. |
+| 5 | **The editor top bar has weak hierarchy.** The untitled page gets most of the space, while page navigation, add page, and document actions compete in a small right-hand cluster. | Give navigation a stable left edge and distinguish frequent page actions from document settings and sharing. |
+| 6 | **Share and export still read as separate technical commands.** | Use one Share flow: choose content and format, then choose a destination such as download or print. |
+
+The [Goodnotes pen popup](<docs/ui-reference/goodnotes/pen-popup.png>) also shows a caution: it is rich, but crowded. The [Noteful layer panel](<docs/ui-reference/noteful/layers.png>) is a stronger reference for grouping and placing controls beside the item they affect. These are findings from the inspected screens and an empty Math Notes document; they do not yet cover every populated state or interaction.
+
+# Interaction and behavior complaints
+
+Observed iPad defects affect tool selection, ink and image editing, figure editing and saving, navigation, visual layout, error reporting, and application stability.

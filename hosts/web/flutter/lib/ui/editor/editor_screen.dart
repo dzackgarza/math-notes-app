@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 import 'dart:ui' as ui show Image;
 import 'dart:ui_web' as ui_web;
@@ -22,6 +23,7 @@ import '../../pages_sheet.dart';
 import '../../bookmarks_sheet.dart';
 import '../../figure_editor.dart';
 import '../../undo_dial.dart';
+import '../../data/app_preferences.dart';
 import '../../data/open_notes.dart';
 import '../library/library_dialogs.dart' show paperLabels;
 import '../modal.dart';
@@ -40,6 +42,7 @@ part 'editor_popovers.dart';
 part 'editor_dialogs.dart';
 part 'clippings_panel.dart';
 part 'figure_panel.dart';
+part 'guide_overlay.dart';
 
 class EditorScreen extends StatefulWidget {
   const EditorScreen({
@@ -59,6 +62,7 @@ class EditorScreen extends StatefulWidget {
     required this.workspaceMenu,
     required this.onOpenNote,
     required this.onClose,
+    required this.notebookDescription,
   });
   final native.OpenNote note;
   final native.Engine engine;
@@ -77,6 +81,8 @@ class EditorScreen extends StatefulWidget {
   final List<PullDownMenuEntry> Function() workspaceMenu;
   final Future<void> Function() onOpenNote;
   final Future<void> Function() onClose;
+  // The description of the notebook that holds the note; empty when it has none.
+  final String notebookDescription;
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
@@ -104,6 +110,9 @@ class _EditorScreenState extends State<EditorScreen> {
   int? frameRequest;
   late final String viewType;
   int conflicts = 0;
+  int guideKind = 0;
+  Offset? guideCenter;
+  double guideAngle = 0;
   EditorViewModel get editor => context.read<EditorViewModel>();
   ToolsViewModel get tools => context.read<ToolsViewModel>();
   native.Canvas? get canvas => editor.canvas;
@@ -166,6 +175,10 @@ class _EditorScreenState extends State<EditorScreen> {
   final strokes = <int>{};
   final palms = <int>{};
   final taps = FingerTap();
+  Timer? pendingTouchTap;
+  bool ignoreTouchTapUp = false;
+  Matrix4? gestureTransform;
+  double? gestureScroll;
   bool get fingerDraws => tools.fingerDraws;
   set fingerDraws(bool value) => tools.fingerDraws = value;
   Set<String> get hiddenTools => tools.hiddenTools;
@@ -174,6 +187,8 @@ class _EditorScreenState extends State<EditorScreen> {
   Timer? pullTimer;
   bool pullReady = false;
   bool atEnd = false;
+  bool navigationOpen = false;
+  int navigationTab = 0;
   static int nextView = 0;
   // The View menu's page layout for every notebook: 0 is vertical scroll, 1
   // is horizontal scroll, and 2 is two pages per row in vertical scroll.
@@ -346,6 +361,8 @@ class _EditorScreenState extends State<EditorScreen> {
   void updateView() {
     final target = canvas;
     if (target == null) return;
+    final center = guideCenter ?? Offset(width / 2, height / 2);
+    target.setGuide(guideKind, center.dx, center.dy, guideAngle);
     final matrix = transform.value;
     final scale = matrix.getMaxScaleOnAxis();
     if (scroll.hasClients) {
@@ -430,6 +447,11 @@ class _EditorScreenState extends State<EditorScreen> {
       if (ended) strokes.remove(event.pointer);
     }
     if (event.kind == PointerDeviceKind.touch) {
+      if (event is PointerDownEvent && touches.isEmpty) {
+        ignoreTouchTapUp = false;
+        gestureTransform = transform.value.clone();
+        gestureScroll = scroll.hasClients ? scroll.offset : null;
+      }
       if (event is PointerDownEvent && strokes.isNotEmpty)
         palms.add(event.pointer);
       if (fingerDraws &&
@@ -443,11 +465,29 @@ class _EditorScreenState extends State<EditorScreen> {
         if (ended) palms.remove(event.pointer);
         return;
       }
-      switch (taps.add(event)) {
-        case 2:
-          history(false);
-        case 3:
-          history(true);
+      if (fingerDraws) taps.cancel();
+      final gesture = fingerDraws ? null : taps.add(event);
+      if (gesture == PageGesture.doubleTap) {
+        pendingTouchTap?.cancel();
+        ignoreTouchTapUp = true;
+        fitWidth();
+      }
+      final historyGesture = switch (gesture) {
+        PageGesture.twoFingerTap => HistoryGesture.twoFingerTap,
+        PageGesture.threeFingerTap => HistoryGesture.threeFingerTap,
+        PageGesture.threeFingerSwipeLeft => HistoryGesture.threeFingerSwipeLeft,
+        PageGesture.threeFingerSwipeRight => HistoryGesture.threeFingerSwipeRight,
+        _ => null,
+      };
+      if (historyGesture != null) {
+        final preferences = context.read<AppPreferences>();
+        if (gesture == PageGesture.threeFingerSwipeLeft ||
+            gesture == PageGesture.threeFingerSwipeRight) {
+          transform.value = gestureTransform ?? transform.value;
+          if (gestureScroll != null && scroll.hasClients) scroll.jumpTo(gestureScroll!);
+        }
+        if (historyGesture == preferences.undoGesture) history(false);
+        if (historyGesture == preferences.redoGesture) history(true);
       }
       if (event is PointerDownEvent) touches.add(event.pointer);
       if (ended) {
@@ -487,6 +527,29 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  void pageTap(TapUpDetails details) {
+    final selectedTool = tool;
+    final position = details.localPosition;
+    void activate() {
+      if (!mounted || canvas == null || tool != selectedTool) return;
+      if (selectedTool == 'navigate') run(() => followAt(position));
+      if (selectedTool == 'bookmark')
+        edit(() => canvas!.addBookmark(position.dx, position.dy));
+      if (selectedTool == 'text') run(() => textAt(position));
+    }
+
+    if (details.kind != PointerDeviceKind.touch) {
+      activate();
+      return;
+    }
+    if (ignoreTouchTapUp) {
+      ignoreTouchTapUp = false;
+      return;
+    }
+    pendingTouchTap?.cancel();
+    pendingTouchTap = Timer(kDoubleTapTimeout, activate);
+  }
+
   void cancelPull() {
     pullTimer?.cancel();
     if (pullTimer != null || pullReady) {
@@ -499,7 +562,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   void updatePull() {
     if (!scroll.hasClients) return;
-    if (drawing) {
+    if (drawing || horizontal) {
       cancelPull();
       if (atEnd) setState(() => atEnd = false);
       return;
@@ -712,7 +775,7 @@ class _EditorScreenState extends State<EditorScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           minimumSize: const Size(36, 36),
                           onPressed: () => chooseTool(pen),
-                          child: const Icon(
+                          child: Icon(
                             LucideIcons.x,
                             color: label,
                             size: 18,
@@ -727,9 +790,13 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       if (area != null && canvas != null)
         Positioned(
-          top: area.y + area.height + 60 < height
-              ? area.y + area.height + 8
-              : (area.y - 60).clamp(8.0, height - 60),
+          // Below the selection, else above it, and on screen when the
+          // selection extends past the view.
+          top:
+              (area.y + area.height + 60 < height
+                      ? area.y + area.height + 8
+                      : area.y - 60)
+                  .clamp(8.0, height - 60),
           left: 0,
           right: 0,
           child: Center(child: selectionMenu()),
@@ -768,7 +835,7 @@ class _EditorScreenState extends State<EditorScreen> {
         children: [
           LongPressDraggable<SelectionTransfer>(
             data: SelectionTransfer(() => canvas!.copySelection(false)),
-            feedback: const DecoratedBox(
+            feedback: DecoratedBox(
               decoration: BoxDecoration(
                 color: surface3,
                 boxShadow: floatingShadow,
@@ -783,7 +850,7 @@ class _EditorScreenState extends State<EditorScreen> {
               container: true,
               label: 'Drag a copy',
               excludeSemantics: true,
-              child: const SizedBox(
+              child: SizedBox(
                 width: 44,
                 height: 44,
                 child: Icon(LucideIcons.grab, color: label),
@@ -882,30 +949,31 @@ class _EditorScreenState extends State<EditorScreen> {
     ),
   );
 
-  // One menu per object (docs/specs/tablet-ui.md, Editor): the current page
-  // and the page sequence. Delete page is the last group, alone.
-  List<PullDownMenuEntry> pagesMenu() => [
+  List<PullDownMenuEntry> addPageMenu() => [
     PullDownMenuItem(
-      title: 'Page overview',
-      enabled: !drawing,
-      onTap: () => run(showPages),
-    ),
-    PullDownMenuItem(
-      title: 'Go to page',
-      enabled: !drawing,
-      onTap: () => run(goToPage),
-    ),
-    const GroupRule(),
-    PullDownMenuItem(title: 'Add page', enabled: !drawing, onTap: addPage),
-    PullDownMenuItem(
-      title: 'Insert page before',
+      title: 'Before page ${page + 1}',
       enabled: !drawing,
       onTap: () => insertPage(page),
     ),
     PullDownMenuItem(
-      title: 'Insert page after',
+      title: 'After page ${page + 1}',
       enabled: !drawing,
       onTap: () => insertPage(page + 1),
+    ),
+    PullDownMenuItem(
+      title: 'At end',
+      enabled: !drawing,
+      onTap: addPage,
+    ),
+  ];
+
+  // One menu per object (docs/specs/tablet-ui.md, Editor): the current page
+  // and the page sequence. Delete page is the last group, alone.
+  List<PullDownMenuEntry> pagesMenu() => [
+    PullDownMenuItem(
+      title: 'Go to page',
+      enabled: !drawing,
+      onTap: () => run(goToPage),
     ),
     const GroupRule(),
     PullDownMenuItem(
@@ -926,7 +994,6 @@ class _EditorScreenState extends State<EditorScreen> {
       onTap: () => run(paperMenu),
     ),
     const GroupRule(),
-    PullDownMenuItem(title: 'Bookmarks', onTap: () => run(bookmarks)),
     PullDownMenuItem(
       title: 'Add bookmark',
       enabled: !drawing,
@@ -936,12 +1003,6 @@ class _EditorScreenState extends State<EditorScreen> {
         else
           chooseTool('bookmark');
       },
-    ),
-    PullDownMenuItem(
-      title: 'Layers',
-      enabled: !drawing && canvas != null,
-      onTap: () =>
-          run(() => manageLayers(context, widget.note.document, canvas!, edit)),
     ),
     const GroupRule(),
     PullDownMenuItem(
@@ -989,12 +1050,7 @@ class _EditorScreenState extends State<EditorScreen> {
     PullDownMenuItem(
       title: 'Share',
       enabled: !drawing,
-      onTap: () => run(() => exportPdf(share: true)),
-    ),
-    PullDownMenuItem(
-      title: 'Export PDF',
-      enabled: !drawing,
-      onTap: () => run(() => exportPdf(share: false)),
+      onTap: () => run(shareNote),
     ),
     if (conflicts > 0)
       PullDownMenuItem(
@@ -1127,12 +1183,284 @@ class _EditorScreenState extends State<EditorScreen> {
     widget.viewport.removeListener(receiveViewport);
     arrangement.removeListener(arrange);
     pullTimer?.cancel();
+    pendingTouchTap?.cancel();
     focus.dispose();
     if (frameRequest != null) web.window.cancelAnimationFrame(frameRequest!);
     still?.dispose();
     scroll.dispose();
     transform.dispose();
     super.dispose();
+  }
+
+  List<PullDownMenuEntry> sidebarPageActions(int index) => [
+    PullDownMenuItem(
+      title: 'Insert before page ${index + 1}',
+      onTap: () => insertPage(index),
+    ),
+    PullDownMenuItem(
+      title: 'Insert after page ${index + 1}',
+      onTap: () => insertPage(index + 1),
+    ),
+    PullDownMenuItem(
+      title: 'Duplicate page ${index + 1}',
+      onTap: () => edit(() {
+        widget.note.document.duplicatePage(index);
+        if (index < page) page++;
+      }),
+    ),
+    if (widget.note.document.pageCount() > 1) ...[
+      const GroupRule(),
+      PullDownMenuItem(
+        title: 'Delete page ${index + 1}',
+        isDestructive: true,
+        onTap: () => deletePageAt(index),
+      ),
+    ],
+  ];
+
+  Widget navigationSidebar() {
+    final document = widget.note.document;
+    final marks = document.navigation().toDart
+        .where((mark) => mark.href.isEmpty && mark.id.isNotEmpty)
+        .toList()
+      ..sort((a, b) {
+        final order = a.page.compareTo(b.page);
+        return order == 0 ? a.y.compareTo(b.y) : order;
+      });
+    final layers = document.layers().toDart;
+    final tabs = ['Pages', 'Bookmarks', 'Outlines', 'Layers'];
+    return Container(
+      width: 296,
+      decoration: BoxDecoration(
+        color: surface2,
+        border: Border(right: BorderSide(color: separator)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Text('Navigation', style: headline),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Wrap(
+              children: [
+                for (var index = 0; index < tabs.length; index++)
+                  SizedBox(
+                    width: 132,
+                    child: MergeSemantics(
+                      child: Semantics(
+                        label: 'Navigation ${tabs[index]}',
+                        button: true,
+                        selected: navigationTab == index,
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          onPressed: () => setState(() => navigationTab = index),
+                          child: ExcludeSemantics(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              decoration: BoxDecoration(
+                                color: navigationTab == index ? selectedFill : null,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  tabs[index],
+                                  style: navigationTab == index ? subhead : callout,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Container(height: 1, color: separator),
+          Expanded(
+            child: switch (navigationTab) {
+              0 => ListView.builder(
+                padding: const EdgeInsets.all(12),
+                itemCount: document.pageCount() + 1,
+                itemBuilder: (context, index) {
+                  if (index == document.pageCount()) {
+                    return Column(
+                      children: [
+                        CupertinoButton(
+                          onPressed: () {
+                            setState(() => navigationOpen = false);
+                            run(showPages);
+                          },
+                          child: const Text('Arrange pages'),
+                        ),
+                        if (document.pageCount() > 1)
+                          CupertinoButton(
+                            onPressed: deleteBlankPages,
+                            child: const Text('Delete all blank pages'),
+                          ),
+                      ],
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: page == index ? selectedFill : null,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Semantics(
+                              selected: page == index,
+                              child: CupertinoButton(
+                                padding: const EdgeInsets.all(8),
+                                onPressed: () => jump(index),
+                                child: Row(
+                                  children: [
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        border: Border.fromBorderSide(
+                                          BorderSide(color: paperEdge),
+                                        ),
+                                      ),
+                                      child: Image.memory(
+                                        document.pagePng(index, 96).toDart,
+                                        width: 60,
+                                        height: 80,
+                                        fit: BoxFit.contain,
+                                        excludeFromSemantics: true,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text('Page ${index + 1}', style: callout),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          PullDownButton(
+                            itemBuilder: (_) => sidebarPageActions(index),
+                            buttonBuilder: (context, showMenu) => Semantics(
+                              label: 'Page ${index + 1} actions',
+                              button: true,
+                              child: CupertinoButton(
+                                padding: const EdgeInsets.all(8),
+                                onPressed: showMenu,
+                                child: const ExcludeSemantics(
+                                  child: Icon(CupertinoIcons.ellipsis_circle),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              1 => marks.isEmpty
+                  ? Center(child: Text('No bookmarks', style: callout))
+                  : ListView(
+                      children: [
+                        for (final mark in marks)
+                          CupertinoListTile(
+                            title: Text('Bookmark on page ${mark.page + 1}'),
+                            leading: const Icon(CupertinoIcons.bookmark),
+                            onTap: () => jumpToMark(mark),
+                          ),
+                      ],
+                    ),
+              2 => Center(child: Text('No outlines', style: callout)),
+              3 => ListView(
+                children: [
+                  for (var index = layers.length - 1; index >= 0; index--)
+                    CupertinoListTile(
+                      title: Text(
+                        layers[index].name,
+                        style: canvas?.activeLayer() == index ? subhead : callout,
+                      ),
+                      leading: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.fromBorderSide(
+                            BorderSide(color: paperEdge),
+                          ),
+                        ),
+                        child: Image.memory(
+                          document.layerPng(page, index, 64).toDart,
+                          width: 40,
+                          height: 52,
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                      onTap: layers[index].hidden || layers[index].locked
+                          ? null
+                          : () => edit(() => canvas!.setLayer(index)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CupertinoButton(
+                            padding: const EdgeInsets.all(4),
+                            onPressed: () => edit(() => document.setLayer(
+                              index,
+                              layers[index].name,
+                              !layers[index].hidden,
+                              layers[index].locked,
+                            )),
+                            child: Icon(
+                              layers[index].hidden
+                                  ? CupertinoIcons.eye_slash
+                                  : CupertinoIcons.eye,
+                              semanticLabel: layers[index].hidden
+                                  ? 'Show ${layers[index].name}'
+                                  : 'Hide ${layers[index].name}',
+                            ),
+                          ),
+                          CupertinoButton(
+                            padding: const EdgeInsets.all(4),
+                            onPressed: () => edit(() => document.setLayer(
+                              index,
+                              layers[index].name,
+                              layers[index].hidden,
+                              !layers[index].locked,
+                            )),
+                            child: Icon(
+                              layers[index].locked
+                                  ? CupertinoIcons.lock
+                                  : CupertinoIcons.lock_open,
+                              semanticLabel: layers[index].locked
+                                  ? 'Unlock ${layers[index].name}'
+                                  : 'Lock ${layers[index].name}',
+                            ),
+                          ),
+                          CupertinoButton(
+                            padding: const EdgeInsets.all(4),
+                            onPressed: () {
+                              setState(() => navigationOpen = false);
+                              run(() => manageLayers(
+                                context, document, canvas!, edit,
+                              ));
+                            },
+                            child: Icon(
+                              CupertinoIcons.ellipsis,
+                              semanticLabel: 'Edit ${layers[index].name}',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              _ => throw StateError('Invalid navigation tab'),
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1179,18 +1507,50 @@ class _EditorScreenState extends State<EditorScreen> {
         autofocus: true,
         child: CupertinoPageScaffold(
           navigationBar: CupertinoNavigationBar(
-            leading: MergeSemantics(
-              child: Semantics(
-                label: 'Library',
-                button: true,
-                child: CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  onPressed: () => run(widget.onLibrary),
-                  child: const Icon(LucideIcons.chevronLeft),
+            leading: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MergeSemantics(
+                  child: Semantics(
+                    label: 'Library',
+                    button: true,
+                    child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: () => run(widget.onLibrary),
+                      child: const Icon(LucideIcons.chevronLeft),
+                    ),
+                  ),
                 ),
-              ),
+                MergeSemantics(
+                  child: Semantics(
+                    label: navigationOpen ? 'Close navigation' : 'Open navigation',
+                    button: true,
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      onPressed: () => setState(() => navigationOpen = !navigationOpen),
+                      child: const Icon(LucideIcons.layoutGrid, size: 20),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            middle: Text(widget.note.name),
+            middle: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Semantics(header: true, child: Text(widget.note.name)),
+                // Its own node: the title alone names the heading.
+                if (widget.notebookDescription.isNotEmpty)
+                  Semantics(
+                    container: true,
+                    child: Text(
+                      widget.notebookDescription,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: footnote.copyWith(color: secondaryLabel),
+                    ),
+                  ),
+              ],
+            ),
             trailing: FocusTraversalGroup(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1219,7 +1579,16 @@ class _EditorScreenState extends State<EditorScreen> {
                     ),
                   ),
                   menuButton('Pages', LucideIcons.layoutGrid, pagesMenu),
+                  menuButton('Add page', LucideIcons.plus, addPageMenu),
                   menuButton('View', LucideIcons.layoutPanelLeft, viewMenu),
+                  toolButton(
+                    'Ruler',
+                    LucideIcons.ruler,
+                    selected: guideKind != 0,
+                    onPressed: canvas == null
+                        ? null
+                        : (anchor) => unawaited(rulerPopover(anchor)),
+                  ),
                   menuButton(
                     'More',
                     LucideIcons.circleEllipsis,
@@ -1248,6 +1617,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 Expanded(
                   child: Row(
                     children: [
+                      if (navigationOpen) navigationSidebar(),
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, constraints) {
@@ -1326,25 +1696,10 @@ class _EditorScreenState extends State<EditorScreen> {
                                               details.globalPosition,
                                             ),
                                           ),
-                                          onTapUp: tool == 'navigate'
-                                              ? (details) => run(
-                                                  () => followAt(
-                                                    details.localPosition,
-                                                  ),
-                                                )
-                                              : tool == 'bookmark'
-                                              ? (details) => edit(
-                                                  () => canvas!.addBookmark(
-                                                    details.localPosition.dx,
-                                                    details.localPosition.dy,
-                                                  ),
-                                                )
-                                              : tool == 'text'
-                                              ? (details) => run(
-                                                  () => textAt(
-                                                    details.localPosition,
-                                                  ),
-                                                )
+                                          onTapUp: tool == 'navigate' ||
+                                                  tool == 'bookmark' ||
+                                                  tool == 'text'
+                                              ? pageTap
                                               : null,
                                           child: InteractiveViewer(
                                             transformationController: transform,
@@ -1466,6 +1821,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                         ),
                                       ),
                                     ),
+                                    if (guideKind != 0) guideOverlay(),
                                     ...overlays(),
                                   ],
                                 ),

@@ -130,14 +130,19 @@ web-fetch:
     #!/usr/bin/env bash
     set -euo pipefail
     sha="$(git rev-parse HEAD)"
-    run="$(gh run list --workflow engine.yml --commit "$sha" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+    run="$(gh run list --workflow engine.yml --commit "$sha" --limit 10 --json databaseId,status,conclusion --jq '[.[] | select(.status == "completed" and .conclusion == "success")][0].databaseId // empty')"
     if [ -z "$run" ]; then
-      echo "No successful Engine (wasm32) run for $sha: push the commit and wait for CI" >&2
+      echo "No successful Engine (wasm32) run for $sha: push the commit, or run: gh workflow run engine.yml --ref $(git branch --show-current)" >&2
       exit 1
     fi
     dir="hosts/web/flutter/build/ci/$run"
-    gh run download "$run" -n engine-module -D "$dir/engine"
-    gh run download "$run" -n web-app -D "$dir/web"
+    if [ ! -f "$dir/.ready" ]; then
+      if [ -e "$dir" ]; then trash "$dir"; fi
+      mkdir -p "$dir"
+      gh run download "$run" -n engine-module -D "$dir/engine"
+      gh run download "$run" -n web-app -D "$dir/web"
+      touch "$dir/.ready"
+    fi
     mkdir -p hosts/web/src/engine/wasm
     rsync -a "$dir/engine/" hosts/web/src/engine/wasm/
     rsync -a --delete "$dir/web/" /var/www/math-notes/

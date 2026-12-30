@@ -119,6 +119,8 @@ std::optional<std::string> CheckTool(const InkToolSettings &tool) {
   if (tool.brush > INK_BRUSH_HIGHLIGHTER) return "unknown brush";
   if (!(tool.size > 0)) return "non-positive size";
   if (!(tool.opacity > 0 && tool.opacity <= 1)) return "opacity outside (0, 1]";
+  if (tool.modes & ~uint32_t(7)) return "unknown pen mode";
+  if (!(tool.smoothing_ms >= 0 && tool.smoothing_ms <= 100)) return "smoothing outside [0, 100] ms";
   return std::nullopt;
 }
 
@@ -129,7 +131,8 @@ uint32_t PackRgb(const ink_engine::Rgb &color) {
 ink_engine::Rgb UnpackRgb(uint32_t rgb) { return {uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb)}; }
 
 ink_engine::Pen ToPen(const InkToolSettings &tool) {
-  return {.brush = InkBrush(tool.brush), .color = UnpackRgb(tool.rgb), .size = tool.size, .opacity = tool.opacity};
+  return {.brush = InkBrush(tool.brush), .color = UnpackRgb(tool.rgb), .size = tool.size,
+          .opacity = tool.opacity, .modes = tool.modes, .smoothing_ms = tool.smoothing_ms};
 }
 
 // Each drawing tool has the brush of its name (InkPenFile).
@@ -583,6 +586,27 @@ InkStatus ink_document_delete_page(InkDocument *document, size_t index) {
   });
 }
 
+InkStatus ink_document_delete_blank_pages(InkDocument *document, size_t *removed) {
+  return Call([&] {
+    if (!document || !removed) return NullArgument("document or removed");
+    auto next = document->history.current();
+    size_t remaining = ink_engine::ListedPageCount(next);
+    *removed = 0;
+    for (size_t index = remaining; index-- > 0 && remaining > 1;) {
+      const ink_engine::Page &page = *next.pages[index];
+      if (page.error || page.background.image ||
+          std::any_of(page.layers.begin(), page.layers.end(),
+                      [](const ink_engine::LayerContent &layer) { return layer.elements.size() != 0; }))
+        continue;
+      next = ink_engine::DeletePage(std::move(next), index);
+      --remaining;
+      ++*removed;
+    }
+    if (*removed) document->history.Push(std::move(next));
+    return INK_OK;
+  });
+}
+
 InkStatus ink_document_move_page(InkDocument *document, size_t from, size_t to) {
   return Call([&] {
     if (!document) return NullArgument("document");
@@ -712,6 +736,16 @@ InkStatus ink_canvas_set_view(InkCanvas *canvas, double a, double b, double c, d
     if (!canvas) return NullArgument("canvas");
     if (a * d - b * c == 0) return Fail(INK_ERROR_ARGUMENT, "the view transform is singular");
     canvas->editor.SetView({a, b, c, d, e, f});
+    return INK_OK;
+  });
+}
+
+InkStatus ink_canvas_set_guide(InkCanvas *canvas, int32_t kind, double x, double y, double angle) {
+  return Call([&] {
+    if (!canvas) return NullArgument("canvas");
+    if (kind < 0 || kind > 2 || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(angle))
+      return Fail(INK_ERROR_ARGUMENT, "invalid guide");
+    canvas->editor.SetGuide(kind, x, y, angle);
     return INK_OK;
   });
 }
@@ -867,7 +901,9 @@ InkStatus ink_pens_read(const uint8_t *json, size_t size, const InkPenFile **fil
       InkToolSettings settings{.brush = uint32_t(ink_engine::BrushFromName(p.brush)),
                                .rgb = PackRgb(p.color),
                                .size = float(p.size),
-                               .opacity = float(p.opacity)};
+                               .opacity = float(p.opacity),
+                               .modes = p.modes,
+                               .smoothing_ms = float(p.smoothing_ms)};
       if (auto bad = CheckTool(settings)) error = *bad;
       return settings;
     };
@@ -899,7 +935,8 @@ InkStatus ink_pens_write(const InkPenFile *file, const uint8_t **json, size_t *s
       if (auto bad = CheckTool(tool)) error = *bad;
       ink_engine::Pen pen = ToPen(tool);
       return ink_engine::PenPreset{.brush = ink_engine::BrushName(pen.brush), .color = pen.color,
-                                   .opacity = pen.opacity, .size = pen.size};
+                                   .opacity = pen.opacity, .size = pen.size,
+                                   .modes = pen.modes, .smoothing_ms = pen.smoothing_ms};
     };
     ink_engine::PenFile pens{
         .pen = preset(file->pen), .marker = preset(file->marker), .highlighter = preset(file->highlighter)};
@@ -1422,13 +1459,23 @@ InkStatus ink_document_page_rect(InkDocument *document, size_t index, double *x,
   });
 }
 
-InkStatus ink_document_page_png(InkDocument *document, size_t index, int32_t width,
-                                const uint8_t **png, size_t *size) {
+static InkStatus RenderPagePng(InkDocument *document, size_t index,
+                               std::optional<size_t> layer, int32_t width,
+                               const uint8_t **png, size_t *size) {
   return Call([&] {
     if (!document) return NullArgument("document");
     if (!png || !size) return NullArgument("png or size");
     if (width <= 0) return Fail(INK_ERROR_ARGUMENT, "non-positive width");
-    const ink_engine::Document &current = document->history.current();
+    const ink_engine::Document &source = document->history.current();
+    if (layer && *layer >= source.notebook.layers.size())
+      return Fail(INK_ERROR_ARGUMENT, "layer index out of range");
+    std::optional<ink_engine::Document> filtered;
+    if (layer) {
+      filtered.emplace(source);
+      for (size_t i = 0; i < filtered->notebook.layers.size(); ++i)
+        filtered->notebook.layers[i].hidden = i != *layer;
+    }
+    const ink_engine::Document &current = filtered ? *filtered : source;
     std::vector<ink_engine::PagePlacement> layout = ink_engine::LayoutPages(current, document->arrangement);
     if (index >= layout.size()) return BadPageIndex();
     const ink_engine::PagePlacement &p = layout[index];
@@ -1456,6 +1503,16 @@ InkStatus ink_document_page_png(InkDocument *document, size_t index, int32_t wid
   });
 }
 
+InkStatus ink_document_page_png(InkDocument *document, size_t index, int32_t width,
+                                const uint8_t **png, size_t *size) {
+  return RenderPagePng(document, index, std::nullopt, width, png, size);
+}
+
+InkStatus ink_document_layer_png(InkDocument *document, size_t page, size_t layer,
+                                 int32_t width, const uint8_t **png, size_t *size) {
+  return RenderPagePng(document, page, layer, width, png, size);
+}
+
 static InkStatus ExportPdfSelection(InkDocument *document, const char *title,
                          const InkPdfExportSpec *spec, const char *layers, const uint8_t **pdf, size_t *size) {
   return Call([&] {
@@ -1468,8 +1525,9 @@ static InkStatus ExportPdfSelection(InkDocument *document, const char *title,
       const auto ids = nlohmann::json::parse(layers).get<std::set<std::string>>();
       for (auto &layer : current.notebook.layers) layer.hidden = !ids.contains(layer.id);
     }
-    if (!spec->page_count || spec->first_page >= current.pages.size() ||
-        spec->page_count > current.pages.size() - spec->first_page) {
+    const size_t listed = ink_engine::ListedPageCount(current);
+    if (!spec->page_count || spec->first_page >= listed ||
+        spec->page_count > listed - spec->first_page) {
       return Fail(INK_ERROR_ARGUMENT, "PDF page range out of bounds");
     }
     for (size_t index = spec->first_page; index < spec->first_page + spec->page_count; ++index) {
@@ -1529,7 +1587,8 @@ InkStatus ink_struct_layout(InkStruct which, uint32_t *out, size_t capacity, siz
       case INK_STRUCT_TOOL_SETTINGS:
         layout = {sizeof(InkToolSettings), offsetof(InkToolSettings, brush),
                   offsetof(InkToolSettings, rgb), offsetof(InkToolSettings, size),
-                  offsetof(InkToolSettings, opacity)};
+                  offsetof(InkToolSettings, opacity), offsetof(InkToolSettings, modes),
+                  offsetof(InkToolSettings, smoothing_ms)};
         break;
       case INK_STRUCT_FILE:
         layout = {sizeof(InkFile), offsetof(InkFile, path), offsetof(InkFile, bytes),

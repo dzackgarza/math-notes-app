@@ -12,9 +12,9 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`) });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
-  const choose = async (menu: string, item: string) => {
+  const choose = async (menu: string, item: string | RegExp) => {
     await button(menu).click();
-    await button(item).click();
+    await page.getByRole("button", { name: item, exact: typeof item === "string" }).click();
   };
   const notebook = "Semester";
   let title = "Lecture 1";
@@ -28,6 +28,18 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await button("Create").click();
   const canvas = page.locator('canvas[id^="ink-canvas-"]:visible');
   await canvas.waitFor({ timeout: 30_000 });
+  await test.step("the left navigation opens pages, bookmarks, outlines, and layers", async () => {
+    await button("Open navigation").click();
+    await expect(page.getByText("Arrange pages", { exact: true })).toBeVisible();
+    await button("Navigation Bookmarks").click();
+    await expect(page.getByRole("group", { name: /No bookmarks/ })).toBeVisible();
+    await button("Navigation Outlines").click();
+    await expect(page.getByRole("group", { name: /No outlines/ })).toBeVisible();
+    await button("Navigation Layers").click();
+    await expect(button("Hide Ink")).toBeVisible();
+    await expect(button("Edit Ink")).toBeVisible();
+    await button("Close navigation").click();
+  });
   const box = await boxOf(canvas);
   const cdp = await page.context().newCDPSession(page);
   const pages = () => savedPages(page, desktop.notes, title, notebook);
@@ -188,7 +200,7 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await shot("page-1");
 
   // Page 2 in the saved heading pen, and a lined page 3.
-  await choose("Pages", "Add page");
+  await choose("Add page", "At end");
   await expect(page.getByText("1 / 2", { exact: true })).toBeVisible();
   await goToPage(page, 2);
   await expect(page.getByText("2 / 2", { exact: true })).toBeVisible();
@@ -209,7 +221,7 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await choose("Pages", "Paper for new pages");
   await button("Lined paper").click();
   await button("Done").click();
-  await choose("Pages", "Add page");
+  await choose("Add page", "At end");
   await expect(page.getByText("2 / 3", { exact: true })).toBeVisible();
   await goToPage(page, 3);
   await penStroke(cdp, line(light.x - 60, light.x + 60, light.y), 0.6);
@@ -217,9 +229,13 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
 
   // A page inserted before page 3 by mistake is deleted in the overview;
   // page 1 is duplicated and its copy dragged to the end.
-  await choose("Pages", "Insert page before");
+  await choose("Add page", /^Before page/);
   await expect(page.getByText(/^\d \/ 4$/)).toBeVisible();
-  await choose("Pages", "Page overview");
+  if (await button("Open navigation").count() > 0)
+    await button("Open navigation").click();
+  await button("Navigation Pages").click();
+  await expect(button("Arrange pages")).toBeVisible();
+  await button("Arrange pages").click();
   const tile = (n: number) => page.getByRole("img", { name: `Page ${n}`, exact: true });
   const act = async (n: number, action: string) => {
     await button(`Page ${n} actions`).click();
@@ -229,16 +245,17 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await expect(tile(4)).toHaveCount(0);
   await act(1, "Duplicate");
   await expect(tile(4)).toBeVisible();
+  await expect(button("Done")).toBeVisible();
   const from = await boxOf(tile(2));
   const to = await boxOf(tile(4));
   await touchLongPressDrag(page, from, to);
+  // A new page file takes the number after the highest of the note's pages
+  // (NextPageFile): the copy reuses the number of the deleted page.
+  await expect.poll(async () => (await storedPages(page, desktop.notes, title, notebook)).map((p) => p.file)).toEqual(["pages/0001.svg", "pages/0002.svg", "pages/0003.svg", "pages/0004.svg"]);
   await shot("overview");
   await button("Open page 1").click();
   await expect(page.getByText("1 / 4", { exact: true })).toBeVisible();
   let saved = await pages();
-  // A new page file takes the number after the highest of the note's pages
-  // (NextPageFile): the copy reuses the number of the deleted page.
-  expect(saved.map((p) => p.file)).toEqual(["pages/0001.svg", "pages/0002.svg", "pages/0003.svg", "pages/0004.svg"]);
   expect(saved.map((p) => p.strokes)).toEqual([5, 2, 1, 5]);
   expect(saved[2].ruling, "page 3 is lined").toBe("lined");
   expect(saved[3].ruling, "the copy keeps the paper of page 1").toBe(saved[0].ruling);
@@ -342,9 +359,8 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   // only), so a rename copies the note's files and removes the original.
   await expect(page.getByRole("button", { name: `Open ${title}`, exact: false })).toBeVisible({ timeout: 30_000 });
   await button("Back to library").click();
-  await button("Search").click();
   await enterText(page.getByRole("textbox", { name: "Search notebooks and notes", exact: true }), "Compact");
-  await expect(page.getByRole("button", { name: `Open ${title}`, exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Open ${title}`, exact: false })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: "Open paper", exact: false })).toHaveCount(0);
   await button("Clear search").click();
   await createTestNotebook(page, "Archive");
@@ -393,9 +409,9 @@ test("Flutter lecture session: every core tool on one note, pages, a PDF beside 
   await closePopover(page);
 
   // The export: four A4 pages with the typed definition and the red heading.
-  await choose("More", "Export PDF");
+  await choose("More", "Share");
   const download = page.waitForEvent("download");
-  await button("Export").click();
+  await button("Download PDF").click();
   const pdfPath = info.outputPath("lecture.pdf");
   await (await download).saveAs(pdfPath);
   const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });

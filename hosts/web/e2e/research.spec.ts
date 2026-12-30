@@ -51,8 +51,9 @@ test("Flutter research session: layers, clippings, bookmarks, links between note
     { x: rows[0].x - 80, y: top },
   ], 0.6);
   const layers = async (action: () => Promise<void>) => {
-    await button("Pages").click();
-    await button("Layers").click();
+    await button("Open navigation").click();
+    await button("Navigation Layers").click();
+    await button("Edit Ink").click();
     await action();
     await button("Done").click();
     // Pen events before the sheet's barrier is gone never reach the page
@@ -131,11 +132,11 @@ test("Flutter research session: layers, clippings, bookmarks, links between note
   // only.
   const exportPdf = async (name: string, exclude: string[] = []) => {
     await button("More").click();
-    await button("Export PDF").click();
+    await button("Share").click();
     for (const layer of exclude) await page.getByRole("switch", { name: layer, exact: true }).click();
     await shot(`export-${name}`);
     const download = page.waitForEvent("download");
-    await button("Export").click();
+    await button("Download PDF").click();
     const path = info.outputPath(`${name}.pdf`);
     await (await download).saveAs(path);
     return path;
@@ -204,8 +205,8 @@ test("Flutter research session: layers, clippings, bookmarks, links between note
 
   // Page 2: a row of handwriting and a bookmark at its line.
   await button("Pen").click();
-  await button("Pages").click();
   await button("Add page").click();
+  await button("At end").click();
   await goToPage(page, 2);
   await expect(page.getByText("2 / 2", { exact: true })).toBeVisible();
   await write(rows[0]);

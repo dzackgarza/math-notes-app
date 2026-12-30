@@ -44,6 +44,7 @@ export async function closeNote(page: Page): Promise<void> {
 }
 
 export type Box = { x: number; y: number; width: number; height: number };
+
 export type PenPoint = { x: number; y: number };
 
 // One CDP pen stroke through the points, at one pressure.
@@ -94,11 +95,11 @@ export async function capture(page: Page, clip: Box): Promise<Rgb[]> {
   return pngPixels(page, await page.screenshot({ clip }));
 }
 
-
 export async function createTestNotebook(page: Page, name = "Test Notebook"): Promise<void> {
   await page.getByRole("button", { name: "New notebook", exact: true }).click();
   await enterText(page.getByRole("textbox", { name: "Notebook title", exact: true }), name);
   await page.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
 export async function openTestNotebook(page: Page, name = "Test Notebook"): Promise<void> {
@@ -106,6 +107,7 @@ export async function openTestNotebook(page: Page, name = "Test Notebook"): Prom
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
 
+// Waits for the motion in a rectangle to end: two captures in a row alike.
 export async function settled(page: Page, clip: Box): Promise<void> {
   await expect(async () => {
     const before = await capture(page, clip);
@@ -113,16 +115,20 @@ export async function settled(page: Page, clip: Box): Promise<void> {
   }, "the view comes to rest").toPass({ timeout: 10_000 });
 }
 
+// The 9 × 9 square around a point.
 export function screenPixels(page: Page, center: PenPoint): Promise<Rgb[]> {
   return capture(page, { x: center.x - 4, y: center.y - 4, width: 9, height: 9 });
 }
 
 export const brightness = (rgb: Rgb) => rgb[0] + rgb[1] + rgb[2];
 
-export const isInk = (rgb: Rgb) => brightness(rgb) < 250;
+// Pen ink is near black; the paper, its dots, and its rules are much lighter.
+// The ribbon marks of a selection are as dark, and are not ink.
+export const isInk = (rgb: Rgb) => brightness(rgb) < 250 && !isOutline(rgb);
 
 export type Bounds = { left: number; right: number; top: number; bottom: number };
 
+// The screen bounds of the pixels in a region that pass a test.
 export async function pixelBounds(page: Page, region: Box, test: (rgb: Rgb) => boolean): Promise<Bounds> {
   const pixels = await capture(page, region);
   const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
@@ -139,13 +145,20 @@ export async function pixelBounds(page: Page, region: Box, test: (rgb: Rgb) => b
   return bounds;
 }
 
-export const isOutline = ([red, , blue]: Rgb) => blue - red > 60;
+// The ribbon outline and round handles of a selection (#9E2A2B), with their
+// antialiased edges; the salmon test figure is brighter than red 215.
+export const isOutline = ([red, green, blue]: Rgb) => red < 215 && red - green > 50 && red - blue > 50;
 
+// How much ink is on screen around a point: the total darkening of the
+// square since `paper`, its capture before writing.
 export async function inkAt(page: Page, center: PenPoint, paper: Rgb[]): Promise<number> {
   const pixels = await screenPixels(page, center);
   return pixels.reduce((sum, rgb, i) => sum + brightness(paper[i]) - brightness(rgb), 0);
 }
 
+// The editor leaves a desk margin around the pages at zoom 1 (deskMargin and
+// deskLeft in editor_screen.dart); on the left it clears the floating rail.
+// The first page's screen rectangle in a canvas.
 export const DESK_MARGIN = 16;
 
 export const DESK_LEFT = 8 + 60 + DESK_MARGIN;
@@ -154,6 +167,10 @@ export function pageIn(canvas: Box): Box {
   return { x: canvas.x + DESK_LEFT, y: canvas.y + DESK_MARGIN, width: canvas.width - DESK_LEFT - DESK_MARGIN, height: canvas.height - DESK_MARGIN };
 }
 
+// Scrolls a control into view and waits until Flutter has drawn the scroll.
+// Playwright scrolls the semantics DOM at once; Flutter scrolls its content
+// in a later frame, and a click before that frame lands on the control that
+// was drawn at that point (TRAPS.md).
 export async function inView(locator: Locator): Promise<Locator> {
   await locator.scrollIntoViewIfNeeded();
   await frames(locator.page());
@@ -199,6 +216,10 @@ export async function touchLongPressDrag(page: Page, from: Box, to: Box): Promis
   await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 }
 
+// A tap outside a popover closes it. The popover's barrier takes every pointer
+// event and hides the screen behind it from the accessibility tree until the
+// close transition ends, so the editor's own buttons coming back is the sign
+// that the next pen event reaches the page.
 export async function closePopover(page: Page): Promise<void> {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Page has no viewport");
@@ -206,6 +227,7 @@ export async function closePopover(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Library", exact: true })).toBeVisible();
 }
 
+// The screen row of the darkest pixel in a column between two rows.
 export async function inkRow(page: Page, x: number, top: number, bottom: number): Promise<number> {
   const column = await capture(page, { x, y: top, width: 1, height: bottom - top });
   const darkest = column.reduce((best, rgb, i) => (brightness(rgb) < brightness(column[best]) ? i : best), 0);
@@ -215,6 +237,9 @@ export async function inkRow(page: Page, x: number, top: number, bottom: number)
 
 export const size = (bounds: Bounds) => ({ width: bounds.right - bounds.left, height: bounds.bottom - bounds.top });
 
+// The rail's current-color dot opens the Colors popover: the swatches, the
+// palette editor, and the saved pens.
+// The current-color dot. Its accessible name carries the color: "Colors #1a1a1a".
 export const COLORS = /^Colors #[0-9a-f]{6}$/;
 
 export async function openColors(page: Page): Promise<void> {
@@ -222,6 +247,8 @@ export async function openColors(page: Page): Promise<void> {
   await expect(page.getByRole("button", { name: "Edit colors", exact: true })).toBeVisible();
 }
 
+// A tap on a swatch that is not the current color chooses it and closes the
+// Colors popover.
 export async function pickColor(page: Page, hex: string): Promise<void> {
   await openColors(page);
   await page.getByRole("button", { name: `Color ${hex}`, exact: true }).click();

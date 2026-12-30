@@ -131,6 +131,9 @@ InkStatus ink_clipping_add(InkDocument *document, const uint8_t *svg, size_t siz
 InkStatus ink_clipping_svg(InkDocument *document, size_t index, const char **svg);
 /* Removes a page; ink_document_dirty_files then lists its file for deletion. */
 InkStatus ink_document_delete_page(InkDocument *document, size_t index);
+/* Removes listed pages with no authored elements or background image in one
+   undo step. Keeps one page when every page is blank. */
+InkStatus ink_document_delete_blank_pages(InkDocument *document, size_t *removed);
 /* Moves page `from` to position `to`. Page files keep their names. */
 InkStatus ink_document_move_page(InkDocument *document, size_t from, size_t to);
 /* A copy of page `index` after it, with a new file and new element ids. */
@@ -211,6 +214,8 @@ typedef struct InkToolSettings {
   uint32_t rgb;   /* 0xRRGGBB */
   float size;     /* pt */
   float opacity;  /* (0, 1]: the stroke's fill-opacity */
+  uint32_t modes; /* bit 0: grid, bit 1: lines, bit 2: temporary */
+  float smoothing_ms; /* 0: off; otherwise Google Ink window in ms */
 } InkToolSettings;
 
 /* ---- Pen presets ------------------------------------------------------ */
@@ -261,6 +266,9 @@ InkStatus ink_canvas_create_metal(InkDocument *document, void *device, void *que
    gap, each centered on the widest. */
 InkStatus ink_canvas_set_view(InkCanvas *canvas, double a, double b, double c, double d, double e,
                               double f);
+/* Transient straight (1) or French curve (2) guide in view coordinates;
+   kind 0 hides it. The guide never enters the document. */
+InkStatus ink_canvas_set_guide(InkCanvas *canvas, int32_t kind, double x, double y, double angle);
 /* The surface size in device pixels, and device pixels per view unit (CSS
    devicePixelRatio, UIKit contentScaleFactor). */
 InkStatus ink_canvas_set_surface_size(InkCanvas *canvas, int32_t width, int32_t height,
@@ -423,6 +431,10 @@ InkStatus ink_document_page_rect(InkDocument *document, size_t index, double *x,
    until the next call of this function on the document. */
 InkStatus ink_document_page_png(InkDocument *document, size_t index, int32_t width,
                                 const uint8_t **png, size_t *size);
+/* A page thumbnail with only one layer's content visible. Uses the same PNG
+   buffer as ink_document_page_png. */
+InkStatus ink_document_layer_png(InkDocument *document, size_t page, size_t layer,
+                                 int32_t width, const uint8_t **png, size_t *size);
 
 /* A zero-based consecutive page range. `include_links` exports bookmark
    destinations and link annotations. Hidden layers are omitted unless
@@ -483,7 +495,9 @@ static_assert(offsetof(InkToolSettings, brush) == 0);
 static_assert(offsetof(InkToolSettings, rgb) == 4);
 static_assert(offsetof(InkToolSettings, size) == 8);
 static_assert(offsetof(InkToolSettings, opacity) == 12);
-static_assert(sizeof(InkToolSettings) == 16);
+static_assert(offsetof(InkToolSettings, modes) == 16);
+static_assert(offsetof(InkToolSettings, smoothing_ms) == 20);
+static_assert(sizeof(InkToolSettings) == 24);
 
 /* Pointer-sized fields: 4 bytes on wasm32, 8 on arm64. */
 static_assert(offsetof(InkFile, path) == 0);
@@ -493,13 +507,13 @@ static_assert(offsetof(InkFile, kind) == 3 * sizeof(void *));
 static_assert(sizeof(InkFile) == 4 * sizeof(void *));
 
 static_assert(offsetof(InkPenFile, pen) == 0);
-static_assert(offsetof(InkPenFile, marker) == 16);
-static_assert(offsetof(InkPenFile, highlighter) == 32);
-static_assert(offsetof(InkPenFile, palette) == 48);
-static_assert(offsetof(InkPenFile, palette_count) == 48 + sizeof(void *));
-static_assert(offsetof(InkPenFile, saved) == 48 + 2 * sizeof(void *));
-static_assert(offsetof(InkPenFile, saved_count) == 48 + 3 * sizeof(void *));
-static_assert(sizeof(InkPenFile) == 48 + 4 * sizeof(void *));
+static_assert(offsetof(InkPenFile, marker) == 24);
+static_assert(offsetof(InkPenFile, highlighter) == 48);
+static_assert(offsetof(InkPenFile, palette) == 72);
+static_assert(offsetof(InkPenFile, palette_count) == 72 + sizeof(void *));
+static_assert(offsetof(InkPenFile, saved) == 72 + 2 * sizeof(void *));
+static_assert(offsetof(InkPenFile, saved_count) == 72 + 3 * sizeof(void *));
+static_assert(sizeof(InkPenFile) == 72 + 4 * sizeof(void *));
 
 static_assert(offsetof(InkSelectionInfo, count) == 0);
 static_assert(offsetof(InkSelectionInfo, page) == 4);

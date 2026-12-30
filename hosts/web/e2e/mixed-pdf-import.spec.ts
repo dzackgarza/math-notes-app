@@ -60,9 +60,9 @@ test('mixed-size PDF pages retain their backgrounds, annotations, and sizes with
   ]);
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
+  await page.getByRole('button', { name: 'Share', exact: true }).click();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'Download PDF', exact: true }).click();
   const exported = info.outputPath('mixed-export.pdf');
   await (await download).saveAs(exported);
   const infoText = execFileSync('pdfinfo', ['-f', '1', '-l', '3', exported], { encoding: 'utf8' });

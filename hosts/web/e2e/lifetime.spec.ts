@@ -68,7 +68,7 @@ test("writes and revises ten A4 pages, reconnects the real folder, and independe
   ];
   const saved = new Map<number, Set<number>>();
   for (let n = 1; n <= 10; n++) {
-    if (n > 1) { await button("Pages").click(); await button("Add page").click(); }
+    if (n > 1) { await button("Add page").click(); await button("At end").click(); }
     await goToPage(page, n);
     // Handwritten x^2 + n = y. These are ordinary pen paths, never recognized
     // or converted to typeset text by the application.
@@ -118,9 +118,9 @@ test("writes and revises ten A4 pages, reconnects the real folder, and independe
     await page.screenshot({ path: info.outputPath(`reopened-${n}.png`) });
   }
   await button("More").click();
-  await button("Export PDF").click();
+  await button("Share").click();
   const download = page.waitForEvent("download");
-  await button("Export").click();
+  await button("Download PDF").click();
   const pdf = info.outputPath("ten-page-calculation.pdf");
   await (await download).saveAs(pdf);
   expect(execFileSync("pdfinfo", [pdf], { encoding: "utf8" })).toMatch(/Pages:\s+10/);

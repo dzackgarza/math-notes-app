@@ -212,8 +212,12 @@ function exportPdf(note: OpenNotebook, first: number, count: number, layers: str
 async function sharePdf(note: OpenNotebook, first: number, count: number, layers: string[]): Promise<void> {
   const bytes = note.document.exportPdf(note.name, first, count, layers);
   const file = new File([bytes], `${note.name}.pdf`, { type: "application/pdf" });
-  if (!navigator.canShare?.({ files: [file] })) throw new Error("This browser cannot share files; use Export PDF");
+  if (!navigator.canShare?.({ files: [file] })) throw new Error("This browser cannot share files; use Download PDF.");
   await navigator.share({ files: [file], title: note.name });
+}
+
+function canSharePdf(): boolean {
+  return navigator.canShare?.({ files: [new File([""], "note.pdf", { type: "application/pdf" })] }) === true;
 }
 
 async function insertImage(note: OpenNotebook, canvas: Canvas, page: number, x: number, y: number): Promise<boolean> {
@@ -252,7 +256,7 @@ const api = {
   importPdf,
   applyTemplate: writing(applyTemplate), listTemplates: reading(listTemplates), finishFigure, figureSource,
   thumbnail, tagColors: TAG_COLORS,
-  cacheApp, paperPreview: reading(paperPreview), exportPdf, sharePdf, insertImage, checkPlatform, loadEngine, startRoot, pickRoot, requestPermission, watchRoot,
+  cacheApp, paperPreview: reading(paperPreview), exportPdf, sharePdf, canSharePdf, insertImage, checkPlatform, loadEngine, startRoot, pickRoot, requestPermission, watchRoot,
   library,
   createNotebook, openNotebook, ExternalChangesError,
   createFolder: writing(createFolder), moveEntry: writing(moveEntry), moveToTrash: writing(moveToTrash),

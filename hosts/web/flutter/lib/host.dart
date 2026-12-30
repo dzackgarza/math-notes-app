@@ -151,11 +151,15 @@ extension type ToolSettings(JSObject value) implements JSObject {
     int rgb,
     double size,
     double opacity,
+    int modes,
+    double smoothingMs,
   });
   external int get brush;
   external int get rgb;
   external double get size;
   external double get opacity;
+  external int get modes;
+  external double get smoothingMs;
 }
 
 // Notes/.pens.json (docs/FORMAT.md, Other files).
@@ -223,9 +227,11 @@ extension type Document(JSObject value) implements JSObject {
   external int pageCount();
   external void insertPage(int index);
   external void deletePage(int index);
+  external int deleteBlankPages();
   external void movePage(int from, int to);
   external void duplicatePage(int index);
   external JSUint8Array pagePng(int index, int width);
+  external JSUint8Array layerPng(int page, int layer, int width);
   external void setPageSize(
     int size,
     int orientation, [
@@ -265,6 +271,7 @@ extension type Canvas(JSObject value) implements JSObject {
     double e,
     double f,
   );
+  external void setGuide(int kind, double x, double y, double angle);
   external void setSurfaceSize(double width, double height, double ratio);
   external void setTool(ToolSettings tool);
   external void setEraser(int kind, bool active);
@@ -413,6 +420,7 @@ extension type Host(JSObject value) implements JSObject {
     int count,
     JSArray<JSString> layers,
   );
+  external bool canSharePdf();
   external JSPromise<JSBoolean> insertImage(
     OpenNote note,
     Canvas canvas,

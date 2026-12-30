@@ -30,6 +30,13 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   final search = TextEditingController();
   final searchFocus = FocusNode();
+  bool libraryExpanded = true;
+  bool untaggedExpanded = false;
+  bool trashExpanded = false;
+  bool recentExpanded = false;
+  bool pinnedExpanded = false;
+  final expandedNotebooks = <String>{};
+  final expandedGroups = <String>{};
 
   LibraryViewModel get vm => context.read<LibraryViewModel>();
   NotesFolder get folder => context.read<NotesFolder>();
@@ -67,8 +74,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             (
               'favorite',
               folder.noteMetadata(note).favorite
-                  ? 'Remove favorite'
-                  : 'Add favorite',
+                  ? 'Unpin note'
+                  : 'Pin note',
             ),
             ('details', 'Details and tags'),
             ('rename', 'Rename'),
@@ -107,7 +114,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> folderAction(native.Folder item, String action) async {
     if (action != 'details') return relocate(item.path, action);
     final values = folder.folderMetadata(item.path);
-    if (await editFolderDetails(context, '${item.name} details', values))
+    if (await editFolderDetails(context, item.name, values))
       await folder.saveFolder(item.path, values);
   }
 
@@ -139,7 +146,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (tag != null) await folder.addTag(tag.name, tag.color);
   }
 
-  Future<void> create(bool isFolder) async {
+  Future<void> create(bool isFolder, [JSArray<JSString>? targetNotebook]) async {
     await vm.prepareCreation();
     if (!mounted) return;
     final form = await askCreation(
@@ -149,7 +156,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       root: folder.root!,
       metadata: vm.library.metadata,
       folders: vm.library.folders.toDart,
-      notebook: vm.notebookPath,
+      notebook: targetNotebook ?? vm.notebookPath,
+      targetNotebook: targetNotebook,
     );
     if (form != null) await vm.create(isFolder, form);
   }
@@ -182,6 +190,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Iterable<String> tagNames(JSArray<JSString> tags) =>
       tags.toDart.map((tag) => tag.toDart);
 
+  bool tagged(JSArray<JSString> tags, String name) =>
+      tagNames(tags).contains(name);
+
   Widget actionsButton(
     String label,
     List<PullDownMenuEntry> Function() items,
@@ -198,55 +209,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ),
   );
 
-  // A notebook cover: a cloth-bound volume in its buckram color, the first
-  // page of its first note set into the cloth, and the title on a printed
-  // paper label. A small cover omits the label.
+  // A notebook cover with the first page of its first note set into the
+  // cloth. A small cover omits the label.
   Widget cover(native.Folder item, {bool titled = true}) {
     final metadata = folder.folderMetadata(item.path);
-    final color = hexColor(metadata.coverColor);
-    final edge = Color.lerp(color, coverInk, 0.35)!;
     final first = item.notes.toDart.firstOrNull;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: const BorderRadius.horizontal(
-          left: Radius.circular(2),
-          right: Radius.circular(6),
-        ),
-        border: Border(
-          left: BorderSide(
-            color: edge,
-            width: metadata.coverStyle == 'spine' ? 12 : 4,
-          ),
-        ),
-        boxShadow: floatingShadow,
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(titled ? 10 : 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: first != null
-                  ? ColoredBox(color: paper, child: thumbnail(first))
-                  : const SizedBox(),
-            ),
-            if (titled) ...[
-              const SizedBox(height: 10),
-              Container(
-                color: paper,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                child: Text(
-                  item.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: spineTitle.copyWith(color: coverInk),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return coverArt(
+      color: hexColor(metadata.coverColor),
+      style: metadata.coverStyle,
+      title: titled ? item.name : null,
+      page: first != null
+          ? ColoredBox(color: paper, child: thumbnail(first))
+          : const SizedBox(),
     );
   }
 
@@ -341,7 +315,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       children: [
         Expanded(
           child: DecoratedBox(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               borderRadius: BorderRadius.all(Radius.circular(6)),
               boxShadow: floatingShadow,
             ),
@@ -470,7 +444,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   ];
 
   String get filterLabel => switch (vm.filter) {
-    'favorites' => 'Favorites',
+    'favorites' => 'Pinned',
     'recent' => 'Recent',
     'trash' => 'Trash',
     'tag' => vm.selectedTag!,
@@ -488,7 +462,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     for (final (value, title) in const [
       ('all', 'All'),
       ('recent', 'Recent'),
-      ('favorites', 'Favorites'),
+      ('favorites', 'Pinned'),
       ('trash', 'Trash'),
     ])
       PullDownMenuItem.selectable(
@@ -524,7 +498,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ? emptyState(
                   CupertinoIcons.book,
                   'Your notebooks appear here.',
-                  'Create notebook',
+                  'New notebook',
                   () => run(() => create(true)),
                 )
               : Center(
@@ -532,7 +506,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     vm.query.isNotEmpty
                         ? 'Nothing matches "${vm.query}".'
                         : switch (vm.filter) {
-                            'favorites' => 'No favorite notes.',
+                            'favorites' => 'No pinned notes.',
                             'recent' => 'No recent notes.',
                             'trash' => 'The trash is empty.',
                             _ => 'Nothing has the tag ${vm.selectedTag}.',
@@ -567,20 +541,62 @@ class _LibraryScreenState extends State<LibraryScreen> {
       (note) => note.modified,
     );
     return [
-      if (metadata.description.isNotEmpty || metadata.tags.length > 0)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (metadata.description.isNotEmpty) Text(metadata.description),
-                const SizedBox(height: 8),
-                tagList(tagNames(metadata.tags)),
-              ],
-            ),
+      // The notebook's cover, title, counts, description and tags.
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 112,
+                height: 160,
+                child: cover(item, titled: false),
+              ),
+              const SizedBox(width: 20),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(item.name, style: volumeTitle),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      notebookSummary(item),
+                      style: footnote.copyWith(color: secondaryLabel),
+                    ),
+                    if (metadata.description.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(metadata.description, style: body),
+                    ],
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Flexible(child: tagList(tagNames(metadata.tags))),
+                        MergeSemantics(
+                          child: Semantics(
+                            label: 'Add tag to ${item.name}',
+                            button: true,
+                            child: CupertinoButton(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(44, 44),
+                              onPressed: () =>
+                                  run(() => folderAction(item, 'details')),
+                              child: const Icon(CupertinoIcons.plus_circle),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
+      ),
       if (notes.isEmpty)
         SliverFillRemaining(
           hasScrollBody: false,
@@ -613,7 +629,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const SizedBox(height: 16),
         Text(message, style: body.copyWith(color: secondaryLabel)),
         const SizedBox(height: 20),
-        CupertinoButton.filled(onPressed: onPressed, child: Text(action)),
+        CupertinoButton.filled(
+          onPressed: onPressed,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(CupertinoIcons.add, size: 20),
+              const SizedBox(width: 8),
+              Text(action),
+            ],
+          ),
+        ),
       ],
     ),
   );
@@ -638,11 +664,69 @@ class _LibraryScreenState extends State<LibraryScreen> {
         const Spacer(),
       menu('Sort', CupertinoIcons.arrow_up_arrow_down, sortMenu),
       const SizedBox(width: 8),
-      if (notebook == null)
+      if (notebook == null &&
+          (vm.filter != 'all' ||
+              vm.query.isNotEmpty ||
+              vm.library.folders.toDart.any(
+                (item) => item.path.length > 0 || item.notes.length > 0,
+              )))
+        Row(children: [
         CupertinoButton.filled(
           onPressed: () => run(() => create(true)),
-          child: const Text('New notebook'),
-        )
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.add, size: 20),
+              SizedBox(width: 8),
+              Text('New notebook'),
+            ],
+          ),
+        ),
+        if (vm.library.folders.toDart.any((item) => item.path.length > 0))
+        PullDownButton(
+          itemBuilder: (_) {
+            final notebooks = vm.library.folders.toDart
+                .where((item) => item.path.length > 0)
+                .toList();
+            notebooks.sort((a, b) => b.modified.compareTo(a.modified));
+            final recent = notebooks.firstOrNull;
+            return [
+              if (recent != null) ...[
+                PullDownMenuItem(
+                  title: 'New note in ${recent.name}',
+                  icon: CupertinoIcons.pencil,
+                  onTap: () => run(() => create(false, recent.path)),
+                ),
+                PullDownMenuItem(
+                  title: 'New note in…',
+                  icon: CupertinoIcons.folder,
+                  onTap: () => run(() async {
+                    final selected = await chooseFolder(
+                      context,
+                      'Choose notebook',
+                      notebooks,
+                      (item) => item.name,
+                    );
+                    if (selected != null) await create(false, selected.path);
+                  }),
+                ),
+              ],
+            ];
+          },
+          buttonBuilder: (context, showMenu) => MergeSemantics(
+            child: Semantics(
+              label: 'Create options',
+              button: true,
+              child: CupertinoButton(
+                onPressed: showMenu,
+                child: const ExcludeSemantics(
+                  child: Icon(CupertinoIcons.chevron_down),
+                ),
+              ),
+            ),
+          ),
+        ),
+        ])
       else ...[
         CupertinoButton(
           onPressed: () => run(vm.importPdf),
@@ -727,28 +811,147 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
+  Widget treeRow({
+    required String text,
+    required IconData icon,
+    required int depth,
+    required VoidCallback onPressed,
+    bool selected = false,
+    IconData? trailing,
+  }) => Padding(
+    padding: EdgeInsets.only(left: depth * 16.0),
+    child: sidebarRow(
+      leading: Icon(icon, size: 17),
+      text: text,
+      selected: selected,
+      onPressed: onPressed,
+      trailing: trailing == null ? null : Icon(trailing, size: 14),
+    ),
+  );
+
+  bool treeNoteMatches(native.Note note) {
+    final metadata = folder.noteMetadata(note);
+    return vm.matches([
+      note.name,
+      metadata.description,
+      LibraryViewModel.tagText(metadata.tags),
+    ]);
+  }
+
+  List<Widget> notebookBranch(native.Folder item, int depth) {
+    final key = native.pathKey(item.path);
+    final expanded = expandedNotebooks.contains(key) || vm.query.isNotEmpty;
+    final children = vm.library.folders.toDart
+        .where((folder) =>
+            folder.path.length == item.path.length + 1 &&
+            native.pathKey(folder.path).startsWith('$key/'))
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final notes = item.notes.toDart.where(treeNoteMatches).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final childBranches = [
+      for (final child in children) ...notebookBranch(child, depth + 1),
+    ];
+    final metadata = folder.folderMetadata(item.path);
+    if (vm.query.isNotEmpty &&
+        !vm.matches([
+          item.name,
+          metadata.description,
+          LibraryViewModel.tagText(metadata.tags),
+        ]) &&
+        notes.isEmpty &&
+        childBranches.isEmpty) {
+      return [];
+    }
+    return [
+      treeRow(
+        text: item.name,
+        icon: CupertinoIcons.book,
+        depth: depth,
+        selected: vm.notebookPath != null &&
+            native.pathKey(vm.notebookPath!) == key,
+        trailing: expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right,
+        onPressed: () {
+          setState(() {
+            if (expanded) {
+              expandedNotebooks.remove(key);
+            } else {
+              expandedNotebooks.add(key);
+            }
+          });
+          vm.showNotebook(item.path);
+        },
+      ),
+      if (expanded) ...[
+        ...childBranches,
+        for (final note in notes)
+          treeRow(
+            text: note.name,
+            icon: CupertinoIcons.doc_text,
+            depth: depth + 1,
+            onPressed: () => run(() => session.open(note.path)),
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> noteGroup(String group, Iterable<native.Note> notes) {
+    final matching = notes.where(treeNoteMatches).toList();
+    final folders = vm.library.folders.toDart.where((item) {
+      final key = native.pathKey(item.path);
+      return matching.any((note) =>
+          native.pathKey(note.path.toDart.sublist(0, note.path.length - 1).toJS) ==
+          key);
+    }).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return [
+      for (final item in folders) ...[
+        treeRow(
+          text: item.path.length == 0 ? 'My Notes' : item.name,
+          icon: CupertinoIcons.book,
+          depth: 1,
+          trailing: expandedGroups.contains('$group/${native.pathKey(item.path)}')
+              ? CupertinoIcons.chevron_down
+              : CupertinoIcons.chevron_right,
+          onPressed: () => setState(() {
+            final key = '$group/${native.pathKey(item.path)}';
+            if (!expandedGroups.remove(key)) expandedGroups.add(key);
+          }),
+        ),
+        if (expandedGroups.contains('$group/${native.pathKey(item.path)}') ||
+            vm.query.isNotEmpty)
+          for (final note in matching.where((note) =>
+              native.pathKey(
+                note.path.toDart.sublist(0, note.path.length - 1).toJS,
+              ) == native.pathKey(item.path)))
+            treeRow(
+              text: note.name,
+              icon: CupertinoIcons.doc_text,
+              depth: 2,
+              onPressed: () => run(() => session.open(note.path)),
+            ),
+      ],
+    ];
+  }
+
   Widget sidebar() {
     final tags = vm.library.metadata.tags.toDart;
+    final topNotebooks = vm.library.folders.toDart
+        .where((item) => item.path.length == 1)
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
     final items = [
       (
         label: 'Library',
         icon: CupertinoIcons.book,
-        selected: vm.filter == 'all' && vm.query.isEmpty,
+        selected: vm.filter == 'all' &&
+            vm.query.isEmpty &&
+            vm.notebookPath == null,
         action: () {
           vm.showNotebook(null);
           vm.setFilter('all');
           search.clear();
           vm.setQuery('');
-        },
-      ),
-      (
-        label: 'Search',
-        icon: CupertinoIcons.search,
-        selected: vm.filter == 'all' && vm.query.isNotEmpty,
-        action: () {
-          vm.showNotebook(null);
-          vm.setFilter('all');
-          searchFocus.requestFocus();
         },
       ),
       (
@@ -763,8 +966,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         },
       ),
       (
-        label: 'Favorites',
-        icon: CupertinoIcons.star,
+        label: 'Pinned',
+        icon: CupertinoIcons.pin,
         selected: vm.filter == 'favorites',
         action: () {
           vm.showNotebook(null);
@@ -789,7 +992,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return SizedBox(
       width: 220,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: surface1,
           border: Border(right: BorderSide(color: separator)),
         ),
@@ -802,13 +1005,82 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
                 child: Row(children: [Text('Math Notes', style: title)]),
               ),
-              for (final item in items)
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+              for (final item in items) ...[
                 sidebarRow(
                   leading: Icon(item.icon),
                   text: item.label,
                   selected: item.selected,
-                  onPressed: item.action,
+                  trailing: item.label == 'Library'
+                      ? Icon(libraryExpanded
+                            ? CupertinoIcons.chevron_down
+                            : CupertinoIcons.chevron_right, size: 14)
+                      : item.label == 'Recent'
+                      ? Icon(recentExpanded
+                            ? CupertinoIcons.chevron_down
+                            : CupertinoIcons.chevron_right, size: 14)
+                      : item.label == 'Pinned'
+                      ? Icon(pinnedExpanded
+                            ? CupertinoIcons.chevron_down
+                            : CupertinoIcons.chevron_right, size: 14)
+                      : item.label == 'Trash'
+                      ? Icon(trashExpanded
+                            ? CupertinoIcons.chevron_down
+                            : CupertinoIcons.chevron_right, size: 14)
+                      : null,
+                  onPressed: () {
+                    item.action();
+                    if (item.label == 'Library') {
+                      setState(() => libraryExpanded = !libraryExpanded);
+                    } else if (item.label == 'Recent') {
+                      setState(() => recentExpanded = !recentExpanded);
+                    } else if (item.label == 'Pinned') {
+                      setState(() => pinnedExpanded = !pinnedExpanded);
+                    } else if (item.label == 'Trash') {
+                      setState(() => trashExpanded = !trashExpanded);
+                    }
+                  },
                 ),
+                if (item.label == 'Library' && libraryExpanded) ...[
+                  treeRow(
+                    text: 'Untagged',
+                    icon: CupertinoIcons.tray,
+                    depth: 1,
+                    trailing: untaggedExpanded
+                        ? CupertinoIcons.chevron_down
+                        : CupertinoIcons.chevron_right,
+                    onPressed: () => setState(
+                      () => untaggedExpanded = !untaggedExpanded,
+                    ),
+                  ),
+                  if (untaggedExpanded)
+                    ...noteGroup(
+                      'untagged',
+                      notes.where((note) =>
+                          folder.noteMetadata(note).tags.length == 0),
+                    ),
+                  for (final notebook in topNotebooks)
+                    ...notebookBranch(notebook, 1),
+                ],
+                if (item.label == 'Trash' && trashExpanded)
+                  for (final note in vm.library.trash.toDart.where(treeNoteMatches))
+                    treeRow(
+                      text: note.name,
+                      icon: CupertinoIcons.doc_text,
+                      depth: 1,
+                      onPressed: () => vm.setFilter('trash'),
+                    ),
+                if (item.label == 'Recent' && recentExpanded)
+                  ...noteGroup('recent', notes),
+                if (item.label == 'Pinned' && pinnedExpanded)
+                  ...noteGroup(
+                    'pinned',
+                    notes.where((note) => folder.noteMetadata(note).favorite),
+                  ),
+              ],
               if (tags.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 20, 12, 4),
@@ -819,11 +1091,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 )
               else
                 const SizedBox(height: 12),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    children: [
-                      for (final tag in tags)
+                      for (final tag in tags) ...[
                         sidebarRow(
                           leading: Icon(
                             CupertinoIcons.circle_fill,
@@ -833,17 +1101,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           text: tag.name,
                           selected:
                               vm.filter == 'tag' && vm.selectedTag == tag.name,
-                          trailing: Text(
-                            '${notes.where((note) => folder.noteMetadata(note).tags.toDart.any((value) => value.toDart == tag.name)).length}',
-                            style: callout.copyWith(color: secondaryLabel),
+                          // The tag view lists the notebooks and the notes
+                          // that carry the tag; the count counts both.
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${vm.library.folders.toDart.where((item) => tagged(folder.folderMetadata(item.path).tags, tag.name)).length + notes.where((note) => tagged(folder.noteMetadata(note).tags, tag.name)).length}',
+                                style: callout.copyWith(color: secondaryLabel),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                expandedGroups.contains('tag:${tag.name}')
+                                    ? CupertinoIcons.chevron_down
+                                    : CupertinoIcons.chevron_right,
+                                size: 14,
+                              ),
+                            ],
                           ),
                           onPressed: () {
                             vm.showNotebook(null);
                             search.clear();
                             vm.setQuery('');
                             vm.setFilter('tag', tag.name);
+                            setState(() {
+                              final key = 'tag:${tag.name}';
+                              if (!expandedGroups.remove(key)) {
+                                expandedGroups.add(key);
+                              }
+                            });
                           },
                         ),
+                        if (expandedGroups.contains('tag:${tag.name}'))
+                          ...noteGroup(
+                            'tag:${tag.name}',
+                            notes.where((note) =>
+                                tagged(folder.noteMetadata(note).tags, tag.name)),
+                          ),
+                      ],
                       sidebarRow(
                         leading: const Icon(CupertinoIcons.add),
                         text: 'New tag',
@@ -901,7 +1196,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   ),
                 ),
               ),
-        middle: notebook == null ? null : Text(notebook.name),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

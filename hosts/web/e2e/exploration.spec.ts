@@ -182,7 +182,7 @@ test("generated pen, history, and dialog interruptions survive real folder resta
           const beforeInterruption = await persisted();
           await discover({ attemptedInterruption: interruption });
           await button(interruption === "page-cancel" ? "Pages" : "More").click();
-          await button(interruption === "export-cancel" ? "Export PDF" : interruption === "page-cancel" ? "Go to page" : "Settings").click();
+          await button(interruption === "export-cancel" ? "Share" : interruption === "page-cancel" ? "Go to page" : "Settings").click();
           if (interruption === "settings") {
             const finger = page.getByRole("switch", { name: "Draw with finger", exact: true });
             const original = await finger.isChecked();

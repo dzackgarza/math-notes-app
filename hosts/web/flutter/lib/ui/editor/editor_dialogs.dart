@@ -69,6 +69,7 @@ extension _EditorDialogs on _EditorScreenState {
                   children: [
                     const Expanded(child: Text('Right to left')),
                     CupertinoSwitch(
+                      activeColor: accent,
                       value: rtl,
                       onChanged: (value) => update(() => rtl = value),
                     ),
@@ -266,12 +267,41 @@ extension _EditorDialogs on _EditorScreenState {
   void insertPage(int at) => edit(() => widget.note.document.insertPage(at));
 
   // Deletes the current page and offers its undo in a toast.
-  void deletePage() {
-    final number = page + 1;
+  void deletePage() => deletePageAt(page);
+
+  void deletePageAt(int index) {
+    final number = index + 1;
     edit(() {
-      widget.note.document.deletePage(page);
+      widget.note.document.deletePage(index);
+      if (index < page) page--;
       page = page.clamp(0, widget.note.document.pageCount() - 1);
     });
+    pageResultToast('Page $number deleted', true);
+  }
+
+  void deleteBlankPages() {
+    final document = widget.note.document;
+    final currentFile = document.navigation().toDart[page].file;
+    final removed = document.deleteBlankPages();
+    if (removed == 0) {
+      pageResultToast('No blank pages', false);
+      return;
+    }
+    final files = document.navigation().toDart;
+    final samePage = files.take(document.pageCount()).toList().indexWhere(
+      (mark) => mark.file == currentFile,
+    );
+    widget.note.saver.schedule();
+    setState(() {
+      page = samePage < 0
+          ? page.clamp(0, document.pageCount() - 1)
+          : samePage;
+    });
+    updateView();
+    pageResultToast('$removed blank ${removed == 1 ? 'page' : 'pages'} deleted', true);
+  }
+
+  void pageResultToast(String message, bool undoable) {
     late final OverlaySupportEntry toast;
     toast = showToast(
       alignment: Alignment.bottomCenter,
@@ -288,15 +318,18 @@ extension _EditorDialogs on _EditorScreenState {
               container: true,
               role: SemanticsRole.status,
               liveRegion: true,
-              child: Text('Page $number deleted', style: callout),
+              child: Text(message, style: callout),
             ),
-            CupertinoButton(
-              onPressed: () {
-                toast.dismiss();
-                history(false);
-              },
-              child: Text('Undo', style: subhead),
-            ),
+            if (undoable)
+              CupertinoButton(
+                onPressed: () {
+                  toast.dismiss();
+                  history(false);
+                },
+                child: Text('Undo', style: subhead),
+              )
+            else
+              const SizedBox(width: 16),
           ],
         ),
       ),
@@ -353,9 +386,8 @@ extension _EditorDialogs on _EditorScreenState {
     if (chosen != null) jump(chosen);
   }
 
-  // The page range and layers of a PDF, which goes to a download or to the
-  // system share sheet.
-  Future<void> exportPdf({required bool share}) async {
+  // One share sheet chooses the PDF content and its destination.
+  Future<void> shareNote() async {
     final layers = widget.note.document.layers().toDart;
     final included = {
       for (final layer in layers)
@@ -365,7 +397,7 @@ extension _EditorDialogs on _EditorScreenState {
     final last = TextEditingController(
       text: '${widget.note.document.pageCount()}',
     );
-    final accepted = await showModalDialog<bool>(
+    final destination = await showModalDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, update) {
@@ -376,12 +408,22 @@ extension _EditorDialogs on _EditorScreenState {
               to != null &&
               from >= 1 &&
               to >= from &&
-              to <= widget.note.document.pageCount();
+              to <= widget.note.document.pageCount() &&
+              included.isNotEmpty;
           return Alert(
-            title: Text(share ? 'Share PDF' : 'Export PDF'),
+            title: const Text('Share note'),
             content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 16),
+                Text('Format', style: subhead),
+                const SizedBox(height: 4),
+                const Text('PDF'),
+                const SizedBox(height: 16),
+                Text('Page range', style: subhead),
+                const SizedBox(height: 8),
+                const Text('First page'),
+                const SizedBox(height: 4),
                 CupertinoTextField(
                   cursorOpacityAnimates: false,
                   decoration: fieldDecoration,
@@ -392,6 +434,8 @@ extension _EditorDialogs on _EditorScreenState {
                   onChanged: (_) => update(() {}),
                 ),
                 const SizedBox(height: 12),
+                const Text('Last page'),
+                const SizedBox(height: 4),
                 CupertinoTextField(
                   cursorOpacityAnimates: false,
                   decoration: fieldDecoration,
@@ -401,67 +445,79 @@ extension _EditorDialogs on _EditorScreenState {
                   keyboardType: TextInputType.number,
                   onChanged: (_) => update(() {}),
                 ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 240),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        // Each switch is named by its layer, as in Settings.
-                        for (final layer in layers)
-                          MergeSemantics(
-                            child: CupertinoListTile(
-                              title: Text(layer.name),
-                              trailing: CupertinoSwitch(
-                                value: included.contains(layer.id),
-                                onChanged: (value) => update(() {
-                                  if (value)
-                                    included.add(layer.id);
-                                  else
-                                    included.remove(layer.id);
-                                }),
+                if (layers.length > 1) ...[
+                  const SizedBox(height: 16),
+                  Text('Included layers', style: subhead),
+                ],
+                if (layers.length > 1)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          // Each switch is named by its layer, as in Settings.
+                          for (final layer in layers)
+                            MergeSemantics(
+                              child: CupertinoListTile(
+                                title: Text(layer.name),
+                                trailing: CupertinoSwitch(
+                                  activeColor: accent,
+                                  value: included.contains(layer.id),
+                                  onChanged: (value) => update(() {
+                                    if (value)
+                                      included.add(layer.id);
+                                    else
+                                      included.remove(layer.id);
+                                  }),
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
             actions: [
               AlertAction(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel'),
               ),
               AlertAction(
-                onPressed: valid ? () => Navigator.pop(context, true) : null,
-                child: Text(share ? 'Share' : 'Export'),
+                onPressed: valid
+                    ? () => Navigator.pop(context, 'download')
+                    : null,
+                child: const Text('Download PDF'),
               ),
+              if (native.host.canSharePdf())
+                AlertAction(
+                  onPressed: valid
+                      ? () => Navigator.pop(context, 'share')
+                      : null,
+                  child: const Text('Send to apps'),
+                ),
             ],
           );
         },
       ),
     );
-    if (accepted == true) {
+    if (destination != null) {
       await widget.note.saver.save().toDart;
       final from = int.parse(first.text) - 1;
       final count = int.parse(last.text) - from;
       final ids = included.map((id) => id.toJS).toList().toJS;
       first.dispose();
       last.dispose();
-      if (share)
-        await native.host.sharePdf(widget.note, from, count, ids).toDart;
-      else
-        native.host.exportPdf(widget.note, from, count, ids);
+      switch (destination) {
+        case 'share':
+          await native.host.sharePdf(widget.note, from, count, ids).toDart;
+        case 'download':
+          native.host.exportPdf(widget.note, from, count, ids);
+      }
       return;
     }
     first.dispose();
     last.dispose();
-  }
-
-  Future<void> bookmarks() async {
-    final mark = await chooseDestination(context, widget.note.document);
-    if (mark != null && mounted) jumpToMark(mark);
   }
 
   Future<void> linkSelection() async {

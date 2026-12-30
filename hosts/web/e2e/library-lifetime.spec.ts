@@ -109,8 +109,8 @@ test("Flutter lifetime: first launch, folder choice, three written pages, restar
   // Pages 2 and 3, each written; the overview returns to page 1, which
   // still shows its own ink and none of the other pages'.
   const addPage = async (number: number) => {
-    await button("Pages").click();
     await button("Add page").click();
+    await button("At end").click();
     await expect(page.getByText(`${number - 1} / ${number}`, { exact: true })).toBeVisible();
     await goToPage(page, number);
     await expect(page.getByText(`${number} / ${number}`, { exact: true })).toBeVisible();
@@ -125,8 +125,8 @@ test("Flutter lifetime: first launch, folder choice, three written pages, restar
   await expect(async () => expect(await inked()).toEqual([false, false, true, false])).toPass();
   expect(await strokes()).toEqual([3, 2, 1]);
   await shot("page-3-written");
-  await button("Pages").click();
-  await button("Page overview").click();
+  await button("Open navigation").click();
+  await button("Arrange pages").click();
   for (const number of [1, 2, 3]) await expect(page.getByRole("img", { name: `Page ${number}`, exact: true })).toBeVisible();
   await shot("page-overview");
   await button("Open page 1").click();
@@ -189,13 +189,12 @@ test("Flutter lifetime: first launch, folder choice, three written pages, restar
   await shot("moved");
 
   await button("Back to library").click();
-  await button("Search").click();
   await enterText(page.getByRole("textbox", { name: "Search notebooks and notes", exact: true }), "Integrals");
   await expect(page.getByRole("button", { name: "Open Integrals", exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Compactness", exact: false })).toHaveCount(0);
   await button("Integrals actions").click();
-  await button("Add favorite").click();
-  await page.getByText("Favorites", { exact: true }).click();
+  await button("Pin note").click();
+  await page.getByText("Pinned", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Open Integrals", exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open Compactness", exact: false })).toHaveCount(0);
 
@@ -255,9 +254,9 @@ test("Flutter lifetime: first launch, folder choice, three written pages, restar
   await expect(page.getByText("1 / 3", { exact: true })).toBeVisible();
   await expect(async () => expect(await inked()).toEqual([true, false, false, true])).toPass();
   await button("More").click();
-  await button("Export PDF").click();
+  await button("Share").click();
   const download = page.waitForEvent("download");
-  await button("Export").click();
+  await button("Download PDF").click();
   const pdfPath = info.outputPath("integrals.pdf");
   await (await download).saveAs(pdfPath);
   expect(execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" })).toMatch(/Pages:\s+3/);

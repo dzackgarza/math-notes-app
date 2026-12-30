@@ -13,12 +13,15 @@ are the reference for look and interaction.
 
 ![Library](ui/tablet-library.png)
 
-- **Sidebar**, always visible: the app name; Library, Search, Recent,
-  Favorites, Trash; a Tags list with a color and a count per tag, and
-  **+** to add a tag; Settings at the bottom.
-- **Main pane**: title "Library" and a one-line description; **New Notebook**
-  (secondary) and **New Note** (primary) buttons; a search field; a filter
-  menu ("All Notebooks"); a sort menu ("Last Modified"); a grid/list toggle.
+- **Sidebar**, always visible: Library expands into Untagged and a nested
+  notebook and note tree. Recent, Pinned, and each tag expand into notebook
+  groups with matching notes. Trash expands to show its contents. Tags show a
+  color and count, with **+** to add a tag. Settings stays at the bottom. The
+  tree reflects search and file changes.
+- **Main pane**: Library search, filter and sort controls, a grid/list choice,
+  and a prominent **+ New notebook** action. Its adjacent menu offers a note
+  in the recently edited notebook or a notebook chosen from a list. The
+  creation sheet names the destination before the note is made.
 - **Notebook cards** in a grid: a cloth-bound volume in its cover color,
   with the first handwritten page set into the cloth and the title on a
   printed paper label; under it the title, the note count, "Modified …",
@@ -66,26 +69,40 @@ toolbar and the tool popovers:
 
 ![Noteful pen tool](ui/noteful-pen-tool.webp)
 
-- **Top bar**: back to the library; the note title; **Open note**; the save
+- **Top bar**: back to the library; a button for the collapsible left navigation
+  sidebar; the note title; **Open note**; the save
   status as secondary text. Labeled pull-down menus at the right. Each menu
   holds the actions of one object:
-  - **Pages** (the current page and the page sequence): page overview; go to
-    page; add page; insert page before or after; select page; clear page;
-    paper for new pages (style, size, orientation); bookmarks and add
-    bookmark; layers. Delete page is the last group, alone.
+  - **Pages** (the current page): go to page; select or clear page;
+    paper for new pages (style, size, orientation); add bookmark.
+    Delete page is the last group, alone.
+  - **Add page**: insert before the current page, insert after it, or append
+    at the end. Each choice names its position before it runs.
   - **View** (the layout of the pages): fit width or height; vertical
     scroll, horizontal scroll, or two-page layout; split view.
+  - **Ruler**: show a straight or French curve guide, or hide the guide.
   - **⋯** (the document): save; share and export PDF; compare conflicting versions, shown only
     when a sync client left a conflict copy of the note;
     close the note; Settings.
   Navigation between pages belongs to scrolling, swipe, and the page
   counter, not to menu rows.
+- **Navigation sidebar**: tabs for page thumbnails, bookmarks, outlines, and
+  layers. A page thumbnail jumps to that page. Arrange pages opens the larger
+  reorder view. Each page row has actions to insert, duplicate, or delete that
+  page. A layer row shows a preview of that layer on the current page,
+  its name, visibility, and editing actions.
+  The page tab can delete blank pages as one undoable action. Paper rulings
+  do not count as content; ink, text, figures, images, bookmarks, links, and
+  imported PDF backgrounds keep their pages. One page remains in the note.
 - **Tabs**: a tab strip under the top bar while two or more notes are open,
   one tab per note with a close button. The active tab is marked by label
   color and selected semantics.
-- **Settings sheet**, from ⋯ and from the library's Settings: draw with
-  finger; follow links; show the tab strip; one switch per toolbar tool; in
-  the library, the notes folder.
+- **Settings sheet**, from ⋯ and from the library's Settings: light or dark
+  appearance; draw with finger; follow links; show the tab strip; the undo
+  dial step count; reopen the last note; independent undo and redo touch
+  gestures; one switch per toolbar tool; in the library, the notes folder.
+  A one-finger double tap fits the page width. Touch gestures pause while
+  draw with finger is on.
 - **Page context menu** (long press or secondary click on the page): paste
   at that page; save to clippings.
 - **Delete page** shows a toast with **Undo**.
@@ -204,6 +221,17 @@ The mockups add the following to FORMAT.md and FEATURES.md:
    new-note fields (paper, size, tags, and so on) that the user saves and
    reuses. The names in the mockup are sample content.
 4. **Tabs** of open notes in the editor.
-5. **Search, Recent, Favorites** are views of one table of notes: Search
-   filters by title, Recent sorts by modification time, and Favorites filters
-   by a favorite flag stored with the other metadata.
+5. The Library search field filters by title. **Recent** sorts notes by
+   modification time. **Pinned** filters by the saved pin flag.
+
+## Phone mockups
+
+The phone layouts of the same four screens.
+
+![Phone library](ui/phone-library.png)
+
+![Phone new notebook](ui/phone-new-notebook.png)
+
+![Phone new note](ui/phone-new-note.png)
+
+![Phone editor](ui/phone-editor.png)

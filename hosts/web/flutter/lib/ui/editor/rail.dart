@@ -11,16 +11,16 @@ const _railInserters = ['text', 'image', 'space', 'drawing'];
 
 extension _EditorRail on _EditorScreenState {
   Widget toolButton(
-    String label,
+    String title,
     IconData icon, {
     bool selected = false,
-    Color color = label,
+    Color? color,
     void Function(BuildContext anchor)? onPressed,
     VoidCallback? onLongPress,
   }) => Builder(
     builder: (anchor) => MergeSemantics(
       child: Semantics(
-        label: label,
+        label: title,
         selected: selected,
         button: true,
         enabled: onPressed != null,
@@ -43,7 +43,7 @@ extension _EditorRail on _EditorScreenState {
                     ? tertiaryLabel
                     : selected
                     ? accent
-                    : color,
+                    : color ?? label,
                 size: 24,
               ),
             ),
@@ -92,6 +92,40 @@ extension _EditorRail on _EditorScreenState {
     );
   }
 
+  Future<void> rulerPopover(BuildContext anchor) => popover(
+    anchor,
+    'Ruler',
+    210,
+    (context, update) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (kind, title, icon) in [
+          (1, 'Straight ruler', LucideIcons.ruler),
+          (2, 'French curve', LucideIcons.spline),
+          (0, 'Hide ruler', LucideIcons.eyeOff),
+        ])
+          CupertinoButton(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            onPressed: () {
+              setState(() {
+                guideKind = kind;
+                guideCenter ??= Offset(width / 2, height / 2);
+              });
+              updateView();
+              Navigator.of(context).pop();
+            },
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: guideKind == kind ? accent : label),
+                const SizedBox(width: 12),
+                Text(title, style: body.copyWith(color: label)),
+              ],
+            ),
+          ),
+      ],
+    ),
+  );
+
   // The current color of the drawing tool; it opens the color popover.
   Widget colorDot() {
     final rgb = pens == null ? null : penTool.rgb;
@@ -109,13 +143,38 @@ extension _EditorRail on _EditorScreenState {
               onPressed: rgb == null
                   ? null
                   : () => run(() => colorPopover(anchor)),
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: rgb == null ? surface3 : Color(0xFF000000 | rgb),
-                  border: Border.all(color: label, width: 2),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Stack(
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: rgb == null
+                              ? surface3
+                              : Color(0xFF000000 | rgb),
+                          border: Border.all(color: label, width: 2),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: surface2,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(LucideIcons.plus, size: 14),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -189,6 +248,14 @@ extension _EditorRail on _EditorScreenState {
             ),
           ],
         ),
+        if (const ['pen', 'marker', 'highlighter'].contains(tool))
+          CupertinoButton(
+            onPressed: () => run(() async {
+              await writePens(saved: [...savedPens, penTool]);
+              if (context.mounted) update(() {});
+            }),
+            child: const Text('Save current tool and color'),
+          ),
         if (savedPens.isNotEmpty) ...[
           section('Saved pens'),
           Wrap(
@@ -265,6 +332,7 @@ extension _EditorRail on _EditorScreenState {
               MergeSemantics(
                 child: UndoDial(
                   enabled: !drawing,
+                  steps: context.watch<AppPreferences>().undoDialSteps,
                   onStep: (direction) => history(direction > 0),
                   child: Semantics(
                     label: 'Undo',

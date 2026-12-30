@@ -32,6 +32,8 @@ struct Pen {
   Rgb color{26, 26, 26};
   float size = 1.6f;  // pt
   float opacity = 1;  // the stroke's fill-opacity
+  uint32_t modes = 0;
+  float smoothing_ms = 20;
 };
 
 struct TextBoxStyle {
@@ -97,6 +99,11 @@ class Editor {
   // are those of the page layout (layout/layout.h).
   void SetView(const Transform &content_to_view) { view_ = content_to_view; }
   void SetPen(const Pen &pen) { pen_ = pen; }
+  void SetGuide(int kind, double x, double y, double angle) {
+    guide_kind_ = kind;
+    guide_center_ = {x, y};
+    guide_angle_ = angle;
+  }
   bool SetActiveLayer(size_t index);
   void SetTemplate(const std::optional<Page> &page) { template_page_ = page; }
   int ActiveLayer() const;
@@ -205,6 +212,9 @@ class Editor {
   ink::Envelope TakeUpdatedRegion();
 
  private:
+  struct SnapGrid {
+    double x = 0, y = 0, offset = 0;
+  };
   struct LiveStroke {
     ink::InProgressStroke stroke;
     InkTool tool;
@@ -212,6 +222,9 @@ class Editor {
     Pen pen;
     Point origin;                    // content position of the page
     std::vector<InkPenSample> real;  // page coordinates in x, y
+    std::vector<InkPenSample> sensor;  // original page-coordinate samples
+    SnapGrid grid;
+    std::vector<Point> guide;       // transient guide captured in page coordinates
     bool updated = false;            // ink_input_update changed a real sample
   };
   struct CommittedStroke {
@@ -221,6 +234,9 @@ class Editor {
     Pen pen;
     Point origin;
     std::vector<InkPenSample> real;
+    std::vector<InkPenSample> sensor;
+    SnapGrid grid;
+    std::vector<Point> guide;
   };
   struct FigureCapture {
     size_t page = 0, layer = 0, previous_layer = 0;
@@ -313,12 +329,20 @@ class Editor {
   InkPenSample ToPage(InkPenSample sample, const Point &origin) const;
   void Commit();
   Stroke MakeElement(const std::string &id, const ink::Stroke &ink_stroke, const Pen &pen,
-                     double t0, const std::vector<InkPenSample> &real) const;
+                     double t0, const std::vector<InkPenSample> &real,
+                     const std::vector<InkPenSample> &sensor = {}) const;
+  static SnapGrid GridFor(const Background &background);
+  static std::vector<InkPenSample> ProcessedSamples(
+      const std::vector<InkPenSample> &sensor, const Pen &pen, SnapGrid grid,
+      const std::vector<Point> &guide = {});
 
   DocumentHistory *history_;
   const PageArrangement *arrangement_;
   Transform view_;
   Pen pen_;
+  int guide_kind_ = 0;
+  Point guide_center_;
+  double guide_angle_ = 0;
   double utc_offset_ms_ = 0;
   size_t page_ = 0, layer_ = 0;
   std::string active_layer_id_;
